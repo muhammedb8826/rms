@@ -1,0 +1,337 @@
+export type Role =
+  | "owner"
+  | "manager"
+  | "cashier"
+  | "waiter"
+  | "chef"
+  | "barista"
+
+export type PrepStation =
+  | "grill"
+  | "pantry"
+  | "fryer"
+  | "bar"
+  | "dessert"
+  | "general"
+
+export type TableStatus = "available" | "occupied" | "reserved" | "dirty"
+
+export type OrderType = "dine_in" | "takeaway" | "online" | "delivery"
+
+export type OrderStatus =
+  | "pending"
+  | "confirmed"
+  | "preparing"
+  | "ready"
+  | "served"
+  | "completed"
+  | "cancelled"
+
+export type OrderItemStatus =
+  | "queued"
+  | "preparing"
+  | "ready"
+  | "served"
+  | "voided"
+
+export type PaymentMethod = "cash" | "card" | "mobile_wallet" | "split"
+
+export type PurchaseOrderStatus = "draft" | "sent" | "received" | "cancelled"
+
+export interface AuthUser {
+  id: string
+  name: string
+  email: string
+  role: Role
+  canAccessCashDrawer: boolean
+  canVoidOrders: boolean
+  canViewSensitiveReports: boolean
+}
+
+export interface AuthResponse {
+  accessToken: string
+  user: AuthUser
+}
+
+export interface User extends AuthUser {
+  hourlyRate: string | number
+  isActive: boolean
+  createdAt: string
+  updatedAt?: string
+  passwordHash?: string
+}
+
+export interface MenuItem {
+  id: string
+  name: string
+  description: string | null
+  price: string | number
+  prepStation: PrepStation
+  isAvailable: boolean
+  prepTimeMinutes: number | null
+  categoryId: string
+  category?: { id: string; name: string }
+  createdAt?: string
+  updatedAt?: string
+}
+
+export interface MenuCategory {
+  id: string
+  name: string
+  sortOrder: number
+  isActive: boolean
+  items?: MenuItem[]
+  createdAt?: string
+  updatedAt?: string
+}
+
+export interface RestaurantTable {
+  id: string
+  name: string
+  capacity: number
+  status: TableStatus
+  floorX: number
+  floorY: number
+  floorWidth: number
+  floorHeight: number
+  floorSection: number
+  createdAt?: string
+  updatedAt?: string
+}
+
+export interface OrderItem {
+  id: string
+  orderId: string
+  menuItemId: string
+  name: string
+  quantity: number
+  unitPrice: string | number
+  lineTotal: string | number
+  prepStation: PrepStation
+  status: OrderItemStatus
+  notes: string | null
+  startedAt: string | null
+  readyAt: string | null
+}
+
+export interface Payment {
+  id: string
+  orderId: string
+  method: PaymentMethod
+  status: string
+  amount: string | number
+  tipAmount: string | number
+  externalReference: string | null
+  cardLast4: string | null
+  walletProvider: string | null
+  processedById: string
+  failureReason: string | null
+  createdAt: string
+}
+
+export interface Order {
+  id: string
+  orderNumber: string
+  type: OrderType
+  status: OrderStatus
+  tableId: string | null
+  serverId: string
+  customerName: string | null
+  customerPhone: string | null
+  deliveryAddress: string | null
+  notes: string | null
+  subtotal: string | number
+  discountAmount: string | number
+  discountPercent: string | number
+  taxAmount: string | number
+  total: string | number
+  sentToKitchenAt: string | null
+  completedAt: string | null
+  items: OrderItem[]
+  table?: { id: string; name: string; status?: TableStatus } | null
+  payments?: Payment[]
+  createdAt: string
+  updatedAt: string
+}
+
+export interface CreateOrderItem {
+  menuItemId: string
+  quantity: number
+  notes?: string
+}
+
+export interface CreateOrderPayload {
+  type: OrderType
+  tableId?: string
+  notes?: string
+  discountPercent?: number
+  customerName?: string
+  customerPhone?: string
+  deliveryAddress?: string
+  items: CreateOrderItem[]
+}
+
+export interface PaymentSplit {
+  method: PaymentMethod
+  amount: number
+  tipAmount?: number
+  cardLast4?: string
+  walletProvider?: string
+}
+
+export interface PaymentResult {
+  payments: Payment[]
+  remaining: number
+  order: { id: string; status: OrderStatus; total: string | number }
+}
+
+export interface KdsTicketItem {
+  id: string
+  name: string
+  quantity: number
+  notes: string | null
+  prepStation: PrepStation
+  status: OrderItemStatus
+  startedAt: string | null
+  readyAt: string | null
+}
+
+export interface KdsTicket {
+  orderId: string
+  orderNumber: string
+  type: OrderType
+  table: { id: string; name: string } | null
+  sentToKitchenAt: string
+  elapsedSeconds: number
+  items: KdsTicketItem[]
+}
+
+export interface Ingredient {
+  id: string
+  name: string
+  unit: string
+  quantityOnHand: string | number
+  reorderThreshold: string | number
+  reorderQuantity: string | number
+  unitCost: string | number
+  supplierName: string | null
+  createdAt?: string
+  updatedAt?: string
+}
+
+export interface PurchaseOrderItem {
+  id: string
+  ingredientId: string
+  quantity: string | number
+  unitCost: string | number
+  lineTotal: string | number
+  ingredient?: Ingredient
+}
+
+export interface PurchaseOrder {
+  id: string
+  poNumber: string
+  status: PurchaseOrderStatus
+  supplierName: string
+  totalCost: string | number
+  createdById: string
+  items: PurchaseOrderItem[]
+  createdAt: string
+  updatedAt: string
+  created?: boolean
+  message?: string
+}
+
+export interface RecipeIngredient {
+  id: string
+  recipeId: string
+  ingredientId: string
+  quantity: string | number
+  ingredient?: Ingredient
+}
+
+export interface Recipe {
+  id: string
+  menuItemId: string
+  instructions: string | null
+  portionYield: string | number
+  ingredients: RecipeIngredient[]
+  menuItem?: MenuItem
+  createdAt: string
+  updatedAt: string
+}
+
+export interface RecipeCosting {
+  recipeId: string
+  menuItem: string
+  menuPrice: number
+  foodCost: number
+  foodCostPercent: number
+  ingredients: {
+    name: string
+    quantity: number
+    unit: string
+    unitCost: number
+    lineCost: number
+  }[]
+}
+
+export interface Shift {
+  id: string
+  employeeId: string
+  startTime: string
+  endTime: string
+  roleOverride: Role | null
+  notes: string | null
+  employee?: User
+  createdAt: string
+  updatedAt: string
+}
+
+export interface Attendance {
+  id: string
+  employeeId: string
+  clockIn: string
+  clockOut: string | null
+  hoursWorked: number | null
+  employee?: User
+  createdAt: string
+}
+
+export interface PayrollReport {
+  from: string
+  to: string
+  employees: {
+    employeeId: string
+    name: string
+    hourlyRate: number
+    hoursWorked: number
+    grossPay: number
+  }[]
+  totalGrossPay: number
+}
+
+export interface DashboardAnalytics {
+  from: string
+  to: string
+  dailyRevenue: number
+  completedOrders: number
+  averageTicket: number
+  estimatedFoodCost: number
+  profit: number
+  profitMargin: number
+  peakHours: { hour: number; orders: number; revenue: number }[]
+  topMenuItems: { name: string; quantity: number; revenue: number }[]
+}
+
+export class ApiError extends Error {
+  statusCode: number
+  error?: string
+
+  constructor(statusCode: number, message: string, error?: string) {
+    super(message)
+    this.name = "ApiError"
+    this.statusCode = statusCode
+    this.error = error
+  }
+}
