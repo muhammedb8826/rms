@@ -31,15 +31,6 @@ export const api = {
       "/health"
     ),
 
-  register: (body: {
-    name: string
-    email: string
-    password: string
-    role?: Role
-    hourlyRate?: number
-  }) =>
-    apiRequest<AuthResponse>("/auth/register", { method: "POST", body }),
-
   login: (body: { email: string; password: string }) =>
     apiRequest<AuthResponse>("/auth/login", { method: "POST", body }),
 
@@ -48,6 +39,17 @@ export const api = {
       apiRequest<User[]>("/users", { token }),
     get: (token: string, id: string) =>
       apiRequest<User>(`/users/${id}`, { token }),
+    create: (
+      token: string,
+      body: {
+        name: string
+        email: string
+        password: string
+        role?: Role
+        hourlyRate?: number
+      }
+    ) =>
+      apiRequest<User>("/users", { method: "POST", token, body }),
     updatePermissions: (
       token: string,
       id: string,

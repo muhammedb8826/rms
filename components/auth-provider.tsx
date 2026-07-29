@@ -10,20 +10,13 @@ import {
   getStoredUser,
   persistAuth,
 } from "@/lib/api/auth-storage"
-import type { AuthUser, Role } from "@/lib/api/types"
+import type { AuthUser } from "@/lib/api/types"
 
 type AuthContextValue = {
   user: AuthUser | null
   token: string | null
   ready: boolean
   login: (email: string, password: string) => Promise<void>
-  register: (input: {
-    name: string
-    email: string
-    password: string
-    role?: Role
-    hourlyRate?: number
-  }) => Promise<void>
   logout: () => void
 }
 
@@ -47,22 +40,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(res.user)
   }, [])
 
-  const register = React.useCallback(
-    async (input: {
-      name: string
-      email: string
-      password: string
-      role?: Role
-      hourlyRate?: number
-    }) => {
-      const res = await api.register(input)
-      persistAuth(res.accessToken, res.user)
-      setToken(res.accessToken)
-      setUser(res.user)
-    },
-    []
-  )
-
   const logout = React.useCallback(() => {
     clearAuth()
     setToken(null)
@@ -70,8 +47,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   const value = React.useMemo(
-    () => ({ user, token, ready, login, register, logout }),
-    [user, token, ready, login, register, logout]
+    () => ({ user, token, ready, login, logout }),
+    [user, token, ready, login, logout]
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
