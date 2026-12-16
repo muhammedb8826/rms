@@ -14,6 +14,7 @@ import type {
   OrderFlowMode,
   OrderType,
   PaymentMethod,
+  RestaurantSettings,
   RestaurantTable,
 } from "@/lib/api/types"
 import { money, num } from "@/lib/format"
@@ -82,6 +83,8 @@ function PosPageInner() {
   const [closingCash, setClosingCash] = React.useState("")
   const [orderFlowMode, setOrderFlowMode] =
     React.useState<OrderFlowMode>("standard")
+  const [printSettings, setPrintSettings] =
+    React.useState<RestaurantSettings | null>(null)
 
   const waiterFloatMode = orderFlowMode === "waiter_float"
 
@@ -102,6 +105,7 @@ function PosPageInner() {
         setTables(floor)
         setCashSession(session)
         setOrderFlowMode(settings.orderFlowMode ?? "standard")
+        setPrintSettings(settings)
         setActiveCategory(cats[0]?.id ?? null)
       } catch (error) {
         toast.error(error instanceof Error ? error.message : "Failed to load")
@@ -270,30 +274,54 @@ function PosPageInner() {
 
   function printTicket() {
     if (!order) return
+    const s = printSettings
+    const width = Number(s?.printPaperWidthMm) === 58 ? 280 : 360
     const lines = order.items
       .map(
         (i) =>
-          `${i.quantity}× ${i.name}  ${money(i.lineTotal)}${
-            i.notes ? ` (${i.notes})` : ""
-          }`
+          `<div style="display:flex;justify-content:space-between;gap:8px"><span>${i.quantity}× ${i.name}${i.notes ? ` <em>(${i.notes})</em>` : ""}</span><span>${money(i.lineTotal)}</span></div>`
       )
-      .join("\n")
-    const win = window.open("", "_blank", "width=420,height=640")
+      .join("")
+    const taxLine =
+      s?.printShowTaxBreakdown !== false
+        ? `<div style="display:flex;justify-content:space-between"><span>Tax</span><span>${money(order.taxAmount)}</span></div>`
+        : ""
+    const win = window.open("", "_blank", `width=${width + 40},height=720`)
     if (!win) {
       toast.error("Allow pop-ups to print")
       return
     }
     win.document.write(`<!doctype html><html><head><title>${order.orderNumber}</title>
       <style>
-        body{font-family:ui-monospace,monospace;padding:16px;color:#061B3B}
-        h1{font-size:16px;margin:0 0 8px}
-        pre{white-space:pre-wrap;font-size:12px}
+        body{font-family:ui-monospace,Consolas,monospace;padding:16px;color:#061B3B;width:${width}px;margin:0 auto}
+        .center{text-align:center}.muted{color:#4a5d7a;font-size:11px}
+        .rule{border-top:1px dashed #082B6033;margin:12px 0}
+        h1{font-size:15px;margin:0} h2{font-size:13px;margin:6px 0 0}
       </style></head><body>
-      <h1>${order.orderNumber}</h1>
-      <p>${order.type.replace("_", " ")}${order.table ? ` · ${order.table.name}` : ""}</p>
-      <pre>${lines}</pre>
-      <p><strong>Total ${money(order.total)}</strong></p>
-      <p>Payment: ${order.paymentStatus ?? "unpaid"} · Status: ${order.status}</p>
+      ${
+        s?.printShowLogo !== false
+          ? `<div class="center"><h1>${s?.restaurantName ?? "Restaurant"}</h1>
+             ${s?.address ? `<div class="muted">${s.address}</div>` : ""}
+             ${s?.phone ? `<div class="muted">${s.phone}</div>` : ""}</div>`
+          : ""
+      }
+      <div class="center"><h2>${s?.invoiceTitle ?? "Receipt"}</h2>
+      ${s?.receiptHeader ? `<div class="muted">${s.receiptHeader}</div>` : ""}</div>
+      <div class="rule"></div>
+      <div><strong>${order.orderNumber}</strong></div>
+      <div class="muted">${order.type.replace("_", " ")}${order.table ? ` · ${order.table.name}` : ""}</div>
+      <div class="rule"></div>
+      ${lines}
+      <div class="rule"></div>
+      <div style="display:flex;justify-content:space-between"><span>Subtotal</span><span>${money(order.subtotal)}</span></div>
+      ${taxLine}
+      <div style="display:flex;justify-content:space-between;font-weight:700"><span>Total</span><span>${money(order.total)}</span></div>
+      <div class="muted" style="margin-top:8px">Payment: ${order.paymentStatus ?? "unpaid"} · ${order.status}</div>
+      ${s?.invoiceNotes ? `<div class="rule"></div><div class="muted" style="white-space:pre-wrap">${s.invoiceNotes}</div>` : ""}
+      ${s?.receiptFooter ? `<div class="center" style="margin-top:12px">${s.receiptFooter}</div>` : ""}
+      <div class="rule"></div>
+      <div class="center"><strong>${s?.kotHeader ?? "KITCHEN ORDER"}</strong></div>
+      ${s?.kotFooter ? `<div class="center muted">${s.kotFooter}</div>` : ""}
       </body></html>`)
     win.document.close()
     win.focus()

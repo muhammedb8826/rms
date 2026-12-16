@@ -311,7 +311,18 @@ export const api = {
         taxRatePercent: number
         serviceChargePercent: number
         orderFlowMode: OrderFlowMode
+        address: string | null
+        phone: string | null
+        email: string | null
+        receiptHeader: string | null
         receiptFooter: string | null
+        invoiceTitle: string
+        invoiceNotes: string | null
+        kotHeader: string | null
+        kotFooter: string | null
+        printPaperWidthMm: number
+        printShowLogo: boolean
+        printShowTaxBreakdown: boolean
       }>
     ) =>
       apiRequest<RestaurantSettings>("/settings", {
