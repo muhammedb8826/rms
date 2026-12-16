@@ -11,9 +11,27 @@ type RequestOptions = {
   query?: Record<string, string | number | undefined | null>
 }
 
+type ApiEnvelope<T> = {
+  success: boolean
+  data: T
+  meta?: {
+    page: number
+    limit: number
+    total: number
+    totalPages: number
+    hasNextPage: boolean
+    hasPreviousPage: boolean
+  }
+  message?: string
+  statusCode?: number
+  error?: string
+}
+
 function buildUrl(path: string, query?: RequestOptions["query"]) {
   const url = new URL(
-    path.startsWith("http") ? path : `${API_BASE}${path.startsWith("/") ? path : `/${path}`}`
+    path.startsWith("http")
+      ? path
+      : `${API_BASE}${path.startsWith("/") ? path : `/${path}`}`
   )
   if (query) {
     for (const [key, value] of Object.entries(query)) {
@@ -23,6 +41,19 @@ function buildUrl(path: string, query?: RequestOptions["query"]) {
     }
   }
   return url.toString()
+}
+
+function unwrapPayload<T>(payload: unknown): T {
+  if (
+    payload &&
+    typeof payload === "object" &&
+    "success" in payload &&
+    "data" in payload &&
+    (payload as ApiEnvelope<T>).success === true
+  ) {
+    return (payload as ApiEnvelope<T>).data
+  }
+  return payload as T
 }
 
 export async function apiRequest<T>(
@@ -48,10 +79,10 @@ export async function apiRequest<T>(
   }
 
   const text = await response.text()
-  const data = text ? (JSON.parse(text) as unknown) : null
+  const payload = text ? (JSON.parse(text) as unknown) : null
 
   if (!response.ok) {
-    const err = data as {
+    const err = payload as {
       statusCode?: number
       message?: string | string[]
       error?: string
@@ -62,7 +93,61 @@ export async function apiRequest<T>(
     throw new ApiError(err?.statusCode ?? response.status, message, err?.error)
   }
 
-  return data as T
+  return unwrapPayload<T>(payload)
+}
+
+export async function apiRequestWithMeta<T>(
+  path: string,
+  options: RequestOptions = {}
+): Promise<{
+  data: T
+  meta?: ApiEnvelope<T>["meta"]
+  message?: string
+}> {
+  const { method = "GET", body, token, query } = options
+  const headers: HeadersInit = {
+    "Content-Type": "application/json",
+  }
+  if (token) {
+    headers.Authorization = `Bearer ${token}`
+  }
+
+  const response = await fetch(buildUrl(path, query), {
+    method,
+    headers,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  })
+
+  const text = await response.text()
+  const payload = text ? (JSON.parse(text) as unknown) : null
+
+  if (!response.ok) {
+    const err = payload as {
+      statusCode?: number
+      message?: string | string[]
+      error?: string
+    } | null
+    const message = Array.isArray(err?.message)
+      ? err.message.join(", ")
+      : err?.message || response.statusText || "Request failed"
+    throw new ApiError(err?.statusCode ?? response.status, message, err?.error)
+  }
+
+  if (
+    payload &&
+    typeof payload === "object" &&
+    "success" in payload &&
+    (payload as ApiEnvelope<T>).success
+  ) {
+    const envelope = payload as ApiEnvelope<T>
+    return {
+      data: envelope.data,
+      meta: envelope.meta,
+      message: envelope.message,
+    }
+  }
+
+  return { data: payload as T }
 }
 
 export function getApiBaseUrl() {

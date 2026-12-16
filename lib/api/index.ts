@@ -2,7 +2,9 @@ import { apiRequest } from "@/lib/api/client"
 import type {
   Attendance,
   AuthResponse,
+  CashSession,
   CreateOrderPayload,
+  Customer,
   DashboardAnalytics,
   Ingredient,
   KdsTicket,
@@ -18,9 +20,13 @@ import type {
   PurchaseOrder,
   Recipe,
   RecipeCosting,
+  Reservation,
+  RestaurantSettings,
   RestaurantTable,
   Role,
   Shift,
+  StockMovement,
+  Supplier,
   TableStatus,
   User,
 } from "@/lib/api/types"
@@ -198,6 +204,21 @@ export const api = {
         method: "POST",
         token,
       }),
+    addItem: (
+      token: string,
+      orderId: string,
+      body: { menuItemId: string; quantity: number; notes?: string }
+    ) =>
+      apiRequest<Order>(`/orders/${orderId}/items`, {
+        method: "POST",
+        token,
+        body,
+      }),
+    removeItem: (token: string, orderId: string, itemId: string) =>
+      apiRequest<Order>(`/orders/${orderId}/items/${itemId}`, {
+        method: "DELETE",
+        token,
+      }),
   },
 
   payments: {
@@ -208,6 +229,155 @@ export const api = {
       apiRequest<PaymentResult>("/payments", { method: "POST", token, body }),
     forOrder: (token: string, orderId: string) =>
       apiRequest<Payment[]>(`/payments/order/${orderId}`, { token }),
+    refund: (
+      token: string,
+      paymentId: string,
+      body?: { amount?: number; reason?: string }
+    ) =>
+      apiRequest<{ payment: Payment; order: Order }>(
+        `/payments/${paymentId}/refund`,
+        { method: "POST", token, body }
+      ),
+  },
+
+  cash: {
+    current: (token: string) =>
+      apiRequest<CashSession | null>("/cash/sessions/current", { token }),
+    list: (token: string) =>
+      apiRequest<CashSession[]>("/cash/sessions", { token }),
+    open: (
+      token: string,
+      body: { openingFloat: number; notes?: string }
+    ) =>
+      apiRequest<CashSession>("/cash/sessions/open", {
+        method: "POST",
+        token,
+        body,
+      }),
+    close: (
+      token: string,
+      body: { closingCash: number; notes?: string }
+    ) =>
+      apiRequest<CashSession>("/cash/sessions/close", {
+        method: "POST",
+        token,
+        body,
+      }),
+  },
+
+  settings: {
+    get: (token: string) =>
+      apiRequest<RestaurantSettings>("/settings", { token }),
+    update: (
+      token: string,
+      body: Partial<{
+        restaurantName: string
+        currency: string
+        taxRatePercent: number
+        serviceChargePercent: number
+        receiptFooter: string | null
+      }>
+    ) =>
+      apiRequest<RestaurantSettings>("/settings", {
+        method: "PATCH",
+        token,
+        body,
+      }),
+  },
+
+  suppliers: {
+    list: (token: string) =>
+      apiRequest<Supplier[]>("/suppliers", { token }),
+    create: (
+      token: string,
+      body: {
+        name: string
+        contactName?: string
+        phone?: string
+        email?: string
+        address?: string
+        notes?: string
+      }
+    ) =>
+      apiRequest<Supplier>("/suppliers", { method: "POST", token, body }),
+    update: (
+      token: string,
+      id: string,
+      body: Partial<Supplier>
+    ) =>
+      apiRequest<Supplier>(`/suppliers/${id}`, {
+        method: "PATCH",
+        token,
+        body,
+      }),
+  },
+
+  customers: {
+    list: (token: string, search?: string) =>
+      apiRequest<Customer[]>("/customers", {
+        token,
+        query: { search },
+      }),
+    create: (
+      token: string,
+      body: {
+        name: string
+        phone?: string
+        email?: string
+        notes?: string
+      }
+    ) =>
+      apiRequest<Customer>("/customers", { method: "POST", token, body }),
+    update: (
+      token: string,
+      id: string,
+      body: Partial<{
+        name: string
+        phone: string | null
+        email: string | null
+        notes: string | null
+      }>
+    ) =>
+      apiRequest<Customer>(`/customers/${id}`, {
+        method: "PATCH",
+        token,
+        body,
+      }),
+  },
+
+  reservations: {
+    list: (token: string, from?: string, to?: string) =>
+      apiRequest<Reservation[]>("/reservations", {
+        token,
+        query: { from, to },
+      }),
+    create: (
+      token: string,
+      body: {
+        guestName: string
+        partySize: number
+        reservedAt: string
+        guestPhone?: string
+        tableId?: string
+        customerId?: string
+        notes?: string
+      }
+    ) =>
+      apiRequest<Reservation>("/reservations", {
+        method: "POST",
+        token,
+        body,
+      }),
+    seat: (token: string, id: string) =>
+      apiRequest<Reservation>(`/reservations/${id}/seat`, {
+        method: "POST",
+        token,
+      }),
+    cancel: (token: string, id: string) =>
+      apiRequest<Reservation>(`/reservations/${id}/cancel`, {
+        method: "POST",
+        token,
+      }),
   },
 
   kds: {
@@ -252,12 +422,17 @@ export const api = {
     adjustStock: (
       token: string,
       id: string,
-      body: { quantityDelta: number; unitCost?: number }
+      body: { quantityDelta: number; unitCost?: number; notes?: string }
     ) =>
       apiRequest<Ingredient>(`/inventory/ingredients/${id}/stock`, {
         method: "PATCH",
         token,
         body,
+      }),
+    movements: (token: string, ingredientId?: string) =>
+      apiRequest<StockMovement[]>("/inventory/movements", {
+        token,
+        query: { ingredientId },
       }),
     lowStock: (token: string) =>
       apiRequest<Ingredient[]>("/inventory/alerts/low-stock", { token }),
@@ -266,7 +441,8 @@ export const api = {
     createPurchaseOrder: (
       token: string,
       body: {
-        supplierName: string
+        supplierName?: string
+        supplierId?: string
         items: { ingredientId: string; quantity: number; unitCost: number }[]
       }
     ) =>
@@ -308,6 +484,20 @@ export const api = {
       }
     ) =>
       apiRequest<Recipe>("/recipes", { method: "POST", token, body }),
+    update: (
+      token: string,
+      id: string,
+      body: Partial<{
+        instructions: string | null
+        portionYield: number
+        ingredients: { ingredientId: string; quantity: number }[]
+      }>
+    ) =>
+      apiRequest<Recipe>(`/recipes/${id}`, {
+        method: "PATCH",
+        token,
+        body,
+      }),
   },
 
   staff: {

@@ -12,6 +12,7 @@ export const KDS_ROLES: Role[] = [
 export const INVENTORY_ROLES: Role[] = ["owner", "manager"]
 export const RECIPE_ROLES: Role[] = ["owner", "manager", "chef"]
 export const STAFF_ROLES: Role[] = ["owner", "manager"]
+export const CRM_ROLES: Role[] = ["owner", "manager", "cashier", "waiter"]
 
 export function hasRole(user: AuthUser | null, roles: Role[]): boolean {
   if (!user) return false

@@ -38,6 +38,23 @@ export type PaymentMethod = "cash" | "card" | "mobile_wallet" | "split"
 
 export type PurchaseOrderStatus = "draft" | "sent" | "received" | "cancelled"
 
+export type OrderPaymentStatus =
+  | "unpaid"
+  | "partially_paid"
+  | "paid"
+  | "refunded"
+
+export type OrderInventoryStatus = "pending" | "consumed" | "released"
+
+export type CashSessionStatus = "open" | "closed"
+
+export type ReservationStatus =
+  | "booked"
+  | "seated"
+  | "cancelled"
+  | "no_show"
+  | "completed"
+
 export interface AuthUser {
   id: string
   name: string
@@ -134,8 +151,11 @@ export interface Order {
   orderNumber: string
   type: OrderType
   status: OrderStatus
+  paymentStatus: OrderPaymentStatus
+  inventoryStatus: OrderInventoryStatus
   tableId: string | null
   serverId: string
+  customerId?: string | null
   customerName: string | null
   customerPhone: string | null
   deliveryAddress: string | null
@@ -144,6 +164,7 @@ export interface Order {
   discountAmount: string | number
   discountPercent: string | number
   taxAmount: string | number
+  serviceChargeAmount?: string | number
   total: string | number
   sentToKitchenAt: string | null
   completedAt: string | null
@@ -152,6 +173,87 @@ export interface Order {
   payments?: Payment[]
   createdAt: string
   updatedAt: string
+}
+
+export interface RestaurantSettings {
+  id: string
+  restaurantName: string
+  currency: string
+  taxRatePercent: string | number
+  serviceChargePercent: string | number
+  receiptFooter: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface Supplier {
+  id: string
+  name: string
+  contactName: string | null
+  phone: string | null
+  email: string | null
+  address: string | null
+  notes: string | null
+  isActive: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export interface Customer {
+  id: string
+  name: string
+  phone: string | null
+  email: string | null
+  notes: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface Reservation {
+  id: string
+  customerId: string | null
+  tableId: string | null
+  guestName: string
+  guestPhone: string | null
+  partySize: number
+  reservedAt: string
+  status: ReservationStatus
+  notes: string | null
+  customer?: Customer | null
+  table?: RestaurantTable | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface CashSession {
+  id: string
+  status: CashSessionStatus
+  openedById: string
+  closedById: string | null
+  openingFloat: string | number
+  closingCash: string | number | null
+  expectedCash: string | number | null
+  variance: string | number | null
+  notes: string | null
+  openedAt: string
+  closedAt: string | null
+  openedBy?: User
+  closedBy?: User | null
+}
+
+export interface StockMovement {
+  id: string
+  ingredientId: string
+  type: string
+  quantityDelta: string | number
+  quantityAfter: string | number
+  unitCost: string | number | null
+  referenceType: string | null
+  referenceId: string | null
+  notes: string | null
+  createdById: string | null
+  createdAt: string
+  ingredient?: Ingredient
 }
 
 export interface CreateOrderItem {
@@ -215,6 +317,8 @@ export interface Ingredient {
   reorderQuantity: string | number
   unitCost: string | number
   supplierName: string | null
+  supplierId?: string | null
+  supplier?: Supplier | null
   createdAt?: string
   updatedAt?: string
 }

@@ -8,6 +8,7 @@ import { useAuth } from "@/components/auth-provider"
 import { useApi } from "@/hooks/use-api"
 import { api } from "@/lib/api"
 import type {
+  CashSession,
   MenuCategory,
   Order,
   OrderType,
@@ -73,20 +74,25 @@ function PosPageInner() {
   const [tipAmount, setTipAmount] = React.useState("0")
   const [cardLast4, setCardLast4] = React.useState("")
   const [busy, setBusy] = React.useState(false)
+  const [cashSession, setCashSession] = React.useState<CashSession | null>(null)
+  const [openingFloat, setOpeningFloat] = React.useState("100")
+  const [closingCash, setClosingCash] = React.useState("")
 
   React.useEffect(() => {
     let cancelled = false
     async function load() {
       try {
-        const [cats, floor] = await withAuth(async (token) =>
+        const [cats, floor, session] = await withAuth(async (token) =>
           Promise.all([
             api.menu.categories(token),
             api.tables.list(token),
+            api.cash.current(token),
           ])
         )
         if (cancelled) return
         setCategories(cats)
         setTables(floor)
+        setCashSession(session)
         setActiveCategory(cats[0]?.id ?? null)
       } catch (error) {
         toast.error(error instanceof Error ? error.message : "Failed to load")
@@ -97,6 +103,51 @@ function PosPageInner() {
       cancelled = true
     }
   }, [withAuth])
+
+  async function openCashSession() {
+    if (!canUseCash(user)) {
+      toast.error("Cash drawer access required")
+      return
+    }
+    setBusy(true)
+    try {
+      const session = await withAuth((token) =>
+        api.cash.open(token, {
+          openingFloat: Number(openingFloat) || 0,
+        })
+      )
+      setCashSession(session)
+      toast.success("Cash session opened")
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Open failed")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function closeCashSession() {
+    if (!canUseCash(user)) return
+    const amount = Number(closingCash)
+    if (!Number.isFinite(amount)) {
+      toast.error("Enter closing cash count")
+      return
+    }
+    setBusy(true)
+    try {
+      const session = await withAuth((token) =>
+        api.cash.close(token, { closingCash: amount })
+      )
+      setCashSession(null)
+      toast.success(
+        `Session closed · variance ${money(session.variance ?? 0)}`
+      )
+      setClosingCash("")
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Close failed")
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const items =
     categories.find((c) => c.id === activeCategory)?.items?.filter(
@@ -282,6 +333,51 @@ function PosPageInner() {
   return (
     <div className="grid flex-1 gap-4 p-4 lg:grid-cols-[1fr_360px] lg:p-6">
       <section className="space-y-4">
+        {canUseCash(user) ? (
+          <div className="flex flex-wrap items-end gap-2 rounded-lg border p-3 text-sm">
+            <div className="mr-auto">
+              <p className="font-medium">Cash register</p>
+              <p className="text-xs text-muted-foreground">
+                {cashSession
+                  ? `Open since ${new Date(cashSession.openedAt).toLocaleTimeString()}`
+                  : "No open session — required for cash payments"}
+              </p>
+            </div>
+            {!cashSession ? (
+              <>
+                <Input
+                  className="w-28"
+                  type="number"
+                  value={openingFloat}
+                  onChange={(e) => setOpeningFloat(e.target.value)}
+                  placeholder="Float"
+                />
+                <Button size="sm" disabled={busy} onClick={openCashSession}>
+                  Open
+                </Button>
+              </>
+            ) : (
+              <>
+                <Input
+                  className="w-28"
+                  type="number"
+                  value={closingCash}
+                  onChange={(e) => setClosingCash(e.target.value)}
+                  placeholder="Close count"
+                />
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={closeCashSession}
+                >
+                  Close
+                </Button>
+              </>
+            )}
+          </div>
+        ) : null}
+
         <div className="flex flex-wrap gap-2">
           {categories.map((cat) => (
             <Button
@@ -446,9 +542,14 @@ function PosPageInner() {
             <div className="space-y-1">
               <div className="flex items-center justify-between gap-2">
                 <p className="font-semibold">{order.orderNumber}</p>
-                <Badge variant="outline" className="capitalize">
-                  {order.status}
-                </Badge>
+                <div className="flex gap-1">
+                  <Badge variant="outline" className="capitalize">
+                    {order.status}
+                  </Badge>
+                  <Badge variant="secondary" className="capitalize">
+                    {order.paymentStatus ?? "unpaid"}
+                  </Badge>
+                </div>
               </div>
               <p className="text-xs text-muted-foreground">
                 {order.type.replace("_", " ")}
@@ -491,6 +592,12 @@ function PosPageInner() {
               <Row label="Subtotal" value={money(order.subtotal)} />
               <Row label="Discount" value={money(order.discountAmount)} />
               <Row label="Tax" value={money(order.taxAmount)} />
+              {order.serviceChargeAmount != null ? (
+                <Row
+                  label="Service"
+                  value={money(order.serviceChargeAmount)}
+                />
+              ) : null}
               <Row label="Total" value={money(order.total)} bold />
             </div>
 

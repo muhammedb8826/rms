@@ -4,14 +4,18 @@ import * as React from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import {
+  BookOpenIcon,
+  CalendarDaysIcon,
   ChefHatIcon,
   LayoutDashboardIcon,
   PackageIcon,
-  BookOpenIcon,
+  SettingsIcon,
   SquareMenuIcon,
   UsersIcon,
   UtensilsCrossedIcon,
   LogOutIcon,
+  ContactIcon,
+  NotebookPenIcon,
 } from "lucide-react"
 
 import { useRequireAuth } from "@/components/auth-provider"
@@ -33,6 +37,7 @@ import {
 import { Separator } from "@/components/ui/separator"
 import {
   canViewDashboard,
+  CRM_ROLES,
   hasRole,
   INVENTORY_ROLES,
   KDS_ROLES,
@@ -76,6 +81,12 @@ const NAV_ITEMS: NavItem[] = [
     visible: (u) => hasRole(u, KDS_ROLES),
   },
   {
+    title: "Menu",
+    url: "/menu",
+    icon: <NotebookPenIcon />,
+    visible: (u) => hasRole(u, MANAGEMENT_ROLES),
+  },
+  {
     title: "Inventory",
     url: "/inventory",
     icon: <PackageIcon />,
@@ -88,10 +99,28 @@ const NAV_ITEMS: NavItem[] = [
     visible: (u) => hasRole(u, RECIPE_ROLES),
   },
   {
+    title: "Customers",
+    url: "/customers",
+    icon: <ContactIcon />,
+    visible: (u) => hasRole(u, CRM_ROLES),
+  },
+  {
+    title: "Reservations",
+    url: "/reservations",
+    icon: <CalendarDaysIcon />,
+    visible: (u) => hasRole(u, CRM_ROLES),
+  },
+  {
     title: "Staff",
     url: "/staff",
     icon: <UsersIcon />,
     visible: (u) => hasRole(u, STAFF_ROLES),
+  },
+  {
+    title: "Settings",
+    url: "/settings",
+    icon: <SettingsIcon />,
+    visible: (u) => hasRole(u, MANAGEMENT_ROLES),
   },
 ]
 
@@ -100,9 +129,13 @@ const TITLES: Record<string, string> = {
   "/floor": "Floor plan",
   "/pos": "Point of sale",
   "/kds": "Kitchen display",
+  "/menu": "Menu",
   "/inventory": "Inventory",
   "/recipes": "Recipes",
+  "/customers": "Customers",
+  "/reservations": "Reservations",
   "/staff": "Staff",
+  "/settings": "Settings",
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -141,7 +174,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 render={<Link href="/dashboard" />}
               >
                 <UtensilsCrossedIcon className="size-5!" />
-                <span className="text-base font-semibold">Restaurant</span>
+                <span className="text-base font-semibold">Qenenia RMS</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
           </SidebarMenu>
