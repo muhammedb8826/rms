@@ -2,14 +2,56 @@
 
 import * as React from "react"
 import { useSearchParams } from "next/navigation"
+import {
+  BikeIcon,
+  ChefHatIcon,
+  CreditCardIcon,
+  MinusIcon,
+  PauseIcon,
+  PlusIcon,
+  ReceiptIcon,
+  SearchIcon,
+  ShoppingBagIcon,
+  TableIcon,
+  UtensilsCrossedIcon,
+} from "lucide-react"
 import { toast } from "sonner"
 
 import { useAuth } from "@/components/auth-provider"
+import { MenuItemImage } from "@/components/menu-item-image"
+import { MOBILE_CART_BAR_BOTTOM } from "@/components/mobile-bottom-nav"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet"
+import { Textarea } from "@/components/ui/textarea"
 import { useApi } from "@/hooks/use-api"
 import { api } from "@/lib/api"
 import type {
   CashSession,
   MenuCategory,
+  MenuItem,
   Order,
   OrderFlowMode,
   OrderType,
@@ -19,18 +61,7 @@ import type {
 } from "@/lib/api/types"
 import { money, num } from "@/lib/format"
 import { canUseCash, canVoid, hasRole } from "@/lib/permissions"
-import { MenuItemImage } from "@/components/menu-item-image"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Badge } from "@/components/ui/badge"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { cn } from "@/lib/utils"
 
 type CartLine = {
   menuItemId: string
@@ -39,6 +70,20 @@ type CartLine = {
   quantity: number
   notes: string
   imageUrl?: string | null
+}
+
+const ORDER_TYPES: {
+  value: OrderType
+  label: string
+  icon: React.ComponentType<{ className?: string }>
+}[] = [
+  { value: "dine_in", label: "Dine-in", icon: UtensilsCrossedIcon },
+  { value: "takeaway", label: "Takeaway", icon: ShoppingBagIcon },
+  { value: "delivery", label: "Delivery", icon: BikeIcon },
+]
+
+function orderTypeLabel(type: OrderType) {
+  return ORDER_TYPES.find((t) => t.value === type)?.label ?? type.replace("_", " ")
 }
 
 export default function PosPage() {
@@ -62,9 +107,8 @@ function PosPageInner() {
 
   const [categories, setCategories] = React.useState<MenuCategory[]>([])
   const [tables, setTables] = React.useState<RestaurantTable[]>([])
-  const [activeCategory, setActiveCategory] = React.useState<string | null>(
-    null
-  )
+  const [activeCategory, setActiveCategory] = React.useState<string>("all")
+  const [search, setSearch] = React.useState("")
   const [orderType, setOrderType] = React.useState<OrderType>("dine_in")
   const [tableId, setTableId] = React.useState(
     searchParams.get("tableId") ?? ""
@@ -85,6 +129,8 @@ function PosPageInner() {
     React.useState<OrderFlowMode>("standard")
   const [printSettings, setPrintSettings] =
     React.useState<RestaurantSettings | null>(null)
+  const [mobileOrderOpen, setMobileOrderOpen] = React.useState(false)
+  const [checkoutOpen, setCheckoutOpen] = React.useState(false)
 
   const waiterFloatMode = orderFlowMode === "waiter_float"
 
@@ -106,7 +152,6 @@ function PosPageInner() {
         setCashSession(session)
         setOrderFlowMode(settings.orderFlowMode ?? "standard")
         setPrintSettings(settings)
-        setActiveCategory(cats[0]?.id ?? null)
       } catch (error) {
         toast.error(error instanceof Error ? error.message : "Failed to load")
       }
@@ -116,6 +161,77 @@ function PosPageInner() {
       cancelled = true
     }
   }, [withAuth])
+
+  const allItems = React.useMemo(() => {
+    const list: MenuItem[] = []
+    for (const cat of categories) {
+      for (const item of cat.items ?? []) {
+        if (item.isAvailable) {
+          list.push({ ...item, categoryId: item.categoryId || cat.id })
+        }
+      }
+    }
+    return list
+  }, [categories])
+
+  const filteredItems = React.useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return allItems.filter((item) => {
+      if (activeCategory !== "all" && item.categoryId !== activeCategory) {
+        return false
+      }
+      if (!q) return true
+      return (
+        item.name.toLowerCase().includes(q) ||
+        (item.description?.toLowerCase().includes(q) ?? false)
+      )
+    })
+  }, [activeCategory, allItems, search])
+
+  const selectedTable = tables.find((t) => t.id === tableId)
+  const cartCount = cart.reduce((sum, l) => sum + l.quantity, 0)
+  const cartTotal = cart.reduce((sum, l) => sum + l.price * l.quantity, 0)
+  const displayTotal = order ? num(order.total) : cartTotal
+  const displaySubtotal = order ? num(order.subtotal) : cartTotal
+  const displayDiscount = order ? num(order.discountAmount) : 0
+
+  function addToCart(item: MenuItem) {
+    if (order) {
+      toast.message("Finish or start a new ticket before adding items")
+      return
+    }
+    setCart((prev) => {
+      const existing = prev.find((l) => l.menuItemId === item.id)
+      if (existing) {
+        return prev.map((l) =>
+          l.menuItemId === item.id ? { ...l, quantity: l.quantity + 1 } : l
+        )
+      }
+      return [
+        ...prev,
+        {
+          menuItemId: item.id,
+          name: item.name,
+          price: num(item.price),
+          quantity: 1,
+          notes: "",
+          imageUrl: item.imageUrl,
+        },
+      ]
+    })
+  }
+
+  function bumpQty(menuItemId: string, delta: number) {
+    setCart((prev) =>
+      prev
+        .map((l) =>
+          l.menuItemId === menuItemId
+            ? { ...l, quantity: l.quantity + delta }
+            : l
+        )
+        .filter((l) => l.quantity > 0)
+    )
+  }
 
   async function openCashSession() {
     if (!canUseCash(user)) {
@@ -162,50 +278,15 @@ function PosPageInner() {
     }
   }
 
-  const items =
-    categories.find((c) => c.id === activeCategory)?.items?.filter(
-      (i) => i.isAvailable
-    ) ?? []
-
-  function addToCart(item: {
-    id: string
-    name: string
-    price: string | number
-    imageUrl?: string | null
-  }) {
-    setCart((prev) => {
-      const existing = prev.find((l) => l.menuItemId === item.id)
-      if (existing) {
-        return prev.map((l) =>
-          l.menuItemId === item.id
-            ? { ...l, quantity: l.quantity + 1 }
-            : l
-        )
-      }
-      return [
-        ...prev,
-        {
-          menuItemId: item.id,
-          name: item.name,
-          price: num(item.price),
-          quantity: 1,
-          notes: "",
-          imageUrl: item.imageUrl,
-        },
-      ]
-    })
-  }
-
-  const cartTotal = cart.reduce((sum, l) => sum + l.price * l.quantity, 0)
-
-  async function createOrder() {
+  async function ensureOrder(): Promise<Order | null> {
+    if (order) return order
     if (orderType === "dine_in" && !tableId) {
       toast.error("Select a table for dine-in orders")
-      return
+      return null
     }
     if (cart.length === 0) {
       toast.error("Add at least one item")
-      return
+      return null
     }
     setBusy(true)
     try {
@@ -224,24 +305,41 @@ function PosPageInner() {
       setOrder(created)
       setCart([])
       setPayAmount(String(num(created.total)))
-      toast.success(`Created ${created.orderNumber}`)
+      return created
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Create failed")
+      return null
     } finally {
       setBusy(false)
     }
   }
 
+  async function holdOrder() {
+    const created = await ensureOrder()
+    if (created) {
+      toast.success(`Held ${created.orderNumber}`)
+      setMobileOrderOpen(false)
+    }
+  }
+
   async function sendToKitchen() {
-    if (!order) return
-    if (waiterFloatMode && order.paymentStatus !== "paid") {
+    const current = await ensureOrder()
+    if (!current) return
+    if (waiterFloatMode && current.paymentStatus !== "paid") {
       toast.error("Pay reception first — that approves and fires kitchen")
+      return
+    }
+    if (
+      current.status !== "pending" &&
+      current.status !== "confirmed"
+    ) {
+      toast.error("Order already sent to kitchen")
       return
     }
     setBusy(true)
     try {
       const updated = await withAuth((token) =>
-        api.orders.sendToKitchen(token, order.id)
+        api.orders.sendToKitchen(token, current.id)
       )
       setOrder(updated)
       toast.success("Sent to kitchen")
@@ -250,6 +348,21 @@ function PosPageInner() {
     } finally {
       setBusy(false)
     }
+  }
+
+  async function openCheckout() {
+    const current = await ensureOrder()
+    if (!current) return
+    if (
+      current.status === "completed" ||
+      current.status === "cancelled" ||
+      current.paymentStatus === "paid"
+    ) {
+      toast.message("Order is already paid")
+      return
+    }
+    setPayAmount(String(num(current.total)))
+    setCheckoutOpen(true)
   }
 
   async function markServed() {
@@ -389,9 +502,7 @@ function PosPageInner() {
               amount,
               tipAmount: Number(tipAmount) || 0,
               cardLast4:
-                payMethod === "card" && cardLast4
-                  ? cardLast4
-                  : undefined,
+                payMethod === "card" && cardLast4 ? cardLast4 : undefined,
               walletProvider:
                 payMethod === "mobile_wallet" ? "apple_pay" : undefined,
             },
@@ -403,6 +514,7 @@ function PosPageInner() {
       )
       setOrder(refreshed)
       if (result.remaining === 0) {
+        setCheckoutOpen(false)
         toast.success(
           waiterFloatMode
             ? "Paid at reception — approved & sent to kitchen"
@@ -427,442 +539,700 @@ function PosPageInner() {
     setNotes("")
     setDiscountPercent("")
     setPayAmount("")
+    setCheckoutOpen(false)
   }
 
+  const canSendKitchen =
+    !waiterFloatMode || order?.paymentStatus === "paid"
+  const kitchenReady =
+    !order ||
+    order.status === "pending" ||
+    order.status === "confirmed"
+  const canPay =
+    !order ||
+    (order.status !== "completed" &&
+      order.status !== "cancelled" &&
+      order.paymentStatus !== "paid")
+
+  const orderPanel = (
+    <OrderPanel
+      userName={user?.name ?? "Staff"}
+      order={order}
+      orderType={orderType}
+      selectedTableName={selectedTable?.name}
+      cart={cart}
+      notes={notes}
+      onNotesChange={setNotes}
+      displaySubtotal={displaySubtotal}
+      displayDiscount={displayDiscount}
+      displayTotal={displayTotal}
+      busy={busy}
+      waiterFloatMode={waiterFloatMode}
+      canVoid={canVoid(user)}
+      canDiscount={hasRole(user, ["owner", "manager", "cashier"])}
+      discountPercent={discountPercent}
+      onDiscountPercentChange={setDiscountPercent}
+      onApplyDiscount={applyDiscount}
+      onBumpQty={bumpQty}
+      onVoidLine={voidLine}
+      onHold={holdOrder}
+      onSendKitchen={sendToKitchen}
+      onPay={openCheckout}
+      onPrint={printTicket}
+      onMarkServed={markServed}
+      onNewTicket={newTicket}
+      canHold={!order && cart.length > 0}
+      canSend={Boolean((order || cart.length > 0) && kitchenReady && canSendKitchen)}
+      canPay={Boolean((order || cart.length > 0) && canPay)}
+      showMarkServed={Boolean(
+        order &&
+          ((order.status === "ready" && !waiterFloatMode) ||
+            ((order.status === "ready" || order.status === "preparing") &&
+              order.paymentStatus === "paid" &&
+              waiterFloatMode))
+      )}
+    />
+  )
+
+  const ActiveTypeIcon =
+    ORDER_TYPES.find((t) => t.value === (order?.type ?? orderType))?.icon ??
+    UtensilsCrossedIcon
+
   return (
-    <div className="grid flex-1 gap-3 p-3 sm:gap-4 sm:p-4 lg:grid-cols-[minmax(0,1fr)_360px] lg:p-6 xl:grid-cols-[minmax(0,1fr)_400px]">
-      <section className="order-2 space-y-4 lg:order-1">
+    <div className="relative flex flex-1 flex-col bg-[#F3F4F6] dark:bg-transparent lg:flex-row lg:bg-transparent">
+      <section className="flex min-w-0 flex-1 flex-col gap-3 p-3 pb-24 sm:gap-4 sm:p-4 lg:p-6 lg:pb-6">
         {canUseCash(user) ? (
-          <div className="q-surface flex flex-col gap-3 p-3 text-sm sm:flex-row sm:flex-wrap sm:items-end">
-            <div className="mr-auto">
-              <p className="font-medium text-[#082B60]">Cash register</p>
-              <p className="text-xs text-muted-foreground">
-                {cashSession
-                  ? `Open since ${new Date(cashSession.openedAt).toLocaleTimeString()}`
-                  : "No open session — required for cash payments"}
-              </p>
+          <div className="hidden flex-wrap items-center gap-2 rounded-xl border border-[#d7e3f2] bg-white px-3 py-2 text-xs lg:flex dark:bg-card">
+            <span className="font-medium text-[#082B60]">
+              Cash {cashSession ? "open" : "closed"}
+            </span>
+            <span className="text-muted-foreground">
+              {cashSession
+                ? `since ${new Date(cashSession.openedAt).toLocaleTimeString()}`
+                : "Required for cash payments"}
+            </span>
+            <div className="ml-auto flex items-center gap-2">
+              {!cashSession ? (
+                <>
+                  <Input
+                    className="h-7 w-20"
+                    type="number"
+                    value={openingFloat}
+                    onChange={(e) => setOpeningFloat(e.target.value)}
+                    placeholder="Float"
+                  />
+                  <Button
+                    size="sm"
+                    className="h-7"
+                    disabled={busy}
+                    onClick={openCashSession}
+                  >
+                    Open
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Input
+                    className="h-7 w-24"
+                    type="number"
+                    value={closingCash}
+                    onChange={(e) => setClosingCash(e.target.value)}
+                    placeholder="Count"
+                  />
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-7"
+                    disabled={busy}
+                    onClick={closeCashSession}
+                  >
+                    Close
+                  </Button>
+                </>
+              )}
             </div>
-            {!cashSession ? (
-              <>
-                <Input
-                  className="w-28"
-                  type="number"
-                  value={openingFloat}
-                  onChange={(e) => setOpeningFloat(e.target.value)}
-                  placeholder="Float"
-                />
-                <Button size="sm" disabled={busy} onClick={openCashSession}>
-                  Open
-                </Button>
-              </>
-            ) : (
-              <>
-                <Input
-                  className="w-28"
-                  type="number"
-                  value={closingCash}
-                  onChange={(e) => setClosingCash(e.target.value)}
-                  placeholder="Close count"
-                />
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={busy}
-                  onClick={closeCashSession}
-                >
-                  Close
-                </Button>
-              </>
-            )}
           </div>
         ) : null}
 
-        <div className="flex flex-wrap gap-2">
+        {/* Desktop: search first (tablet/desktop mock) */}
+        <div className="relative hidden lg:block">
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            className="h-11 rounded-xl border-0 bg-white pl-9 shadow-sm dark:border dark:border-border dark:bg-card"
+            placeholder="Search menu items…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+
+        {/* Mobile order context strip */}
+        <div className="flex items-center gap-3 overflow-x-auto rounded-2xl bg-white px-3 py-2.5 shadow-sm lg:hidden dark:bg-card">
+          <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-[#061B3B]">
+            <ReceiptIcon className="size-3.5 text-[#FF7900]" />
+            {order?.orderNumber ?? "New order"}
+          </span>
+          <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-[#082B60]">
+            <TableIcon className="size-3.5 text-[#9CA3AF]" />
+            {order?.table?.name ?? selectedTable?.name ?? "No table"}
+          </span>
+          <span className="ml-auto inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-[#FF7900]">
+            <ActiveTypeIcon className="size-3.5" />
+            {orderTypeLabel(order?.type ?? orderType)}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2">
+          {ORDER_TYPES.map(({ value, label, icon: Icon }) => {
+            const active = orderType === value
+            return (
+              <button
+                key={value}
+                type="button"
+                disabled={Boolean(order)}
+                onClick={() => setOrderType(value)}
+                className={cn(
+                  "flex items-center justify-center gap-1.5 rounded-2xl border px-2 py-3 text-xs font-semibold transition-colors sm:gap-2 sm:text-sm",
+                  active
+                    ? "border-transparent bg-[#FF7900] text-white shadow-md shadow-[#FF7900]/25"
+                    : "border-transparent bg-white text-[#082B60] shadow-sm hover:bg-white dark:border-border dark:bg-card",
+                  order && "opacity-60"
+                )}
+              >
+                <Icon className="size-4 shrink-0" />
+                <span>{label}</span>
+              </button>
+            )
+          })}
+        </div>
+
+        {orderType === "dine_in" ? (
+          <div className="space-y-1.5 lg:max-w-sm">
+            <Label className="text-xs font-medium text-[#082B60]">Table</Label>
+            <Select
+              value={tableId || null}
+              onValueChange={(v: string | null) => setTableId(v ?? "")}
+              disabled={Boolean(order)}
+              items={tables.map((t) => ({
+                value: t.id,
+                label: `${t.name} · ${t.status}`,
+              }))}
+            >
+              <SelectTrigger className="h-11 w-full rounded-2xl border-0 bg-white shadow-sm dark:border dark:border-border dark:bg-card">
+                <SelectValue placeholder="Select table" />
+              </SelectTrigger>
+              <SelectContent>
+                {tables.map((t) => (
+                  <SelectItem key={t.id} value={t.id}>
+                    {t.name} · {t.status}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        ) : null}
+
+        {/* Mobile search (after table, per mobile mock) */}
+        <div className="relative lg:hidden">
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            className="h-11 rounded-2xl border-0 bg-white pl-9 shadow-sm dark:border dark:border-border dark:bg-card"
+            placeholder="Search food or drink…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+
+        <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <CategoryPill
+            active={activeCategory === "all"}
+            onClick={() => setActiveCategory("all")}
+          >
+            All
+          </CategoryPill>
           {categories.map((cat) => (
-            <Button
+            <CategoryPill
               key={cat.id}
-              size="sm"
-              variant={activeCategory === cat.id ? "default" : "outline"}
+              active={activeCategory === cat.id}
               onClick={() => setActiveCategory(cat.id)}
             >
               {cat.name}
-            </Button>
+            </CategoryPill>
           ))}
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
-          {items.map((item) => (
-            <button
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-3 2xl:grid-cols-4">
+          {filteredItems.map((item) => (
+            <article
               key={item.id}
-              type="button"
-              onClick={() => addToCart(item)}
-              className="q-press q-interactive group overflow-hidden rounded-xl border border-[#d7e3f2] bg-card text-left shadow-sm hover:border-[#FF7900]/45"
+              className="overflow-hidden rounded-2xl bg-white shadow-sm dark:border dark:border-border dark:bg-card"
             >
               <MenuItemImage
                 src={item.imageUrl}
                 alt={item.name}
-                className="aspect-[4/3] w-full"
+                className="aspect-[5/4] w-full"
               />
-              <div className="space-y-1 p-3">
-                <p className="line-clamp-1 font-medium text-[#061B3B]">
-                  {item.name}
-                </p>
-                <p className="line-clamp-2 text-xs text-muted-foreground">
-                  {item.description}
-                </p>
-                <p className="pt-1 text-sm font-semibold tabular-nums text-[#FF7900]">
-                  {money(item.price)}
-                </p>
+              <div className="flex items-end justify-between gap-2 p-3 pt-2.5">
+                <div className="min-w-0">
+                  <p className="line-clamp-1 text-sm font-bold text-[#111827]">
+                    {item.name}
+                  </p>
+                  <p className="mt-0.5 text-sm font-bold tabular-nums text-[#FF7900]">
+                    {money(item.price)}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => addToCart(item)}
+                  className="q-press flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#FF7900] text-white shadow-md shadow-[#FF7900]/30 hover:bg-[#e56d00]"
+                  aria-label={`Add ${item.name}`}
+                >
+                  <PlusIcon className="size-5 stroke-[2.5]" />
+                </button>
               </div>
-            </button>
+            </article>
           ))}
-          {items.length === 0 ? (
-            <p className="col-span-full text-sm text-muted-foreground">
-              No available items in this category.
+          {filteredItems.length === 0 ? (
+            <p className="col-span-full py-10 text-center text-sm text-muted-foreground">
+              No available items match your filters.
             </p>
           ) : null}
         </div>
       </section>
 
-      <aside className="q-surface order-1 flex flex-col gap-4 p-3 sm:p-4 lg:order-2 lg:sticky lg:top-[calc(var(--header-height)+0.75rem)] lg:max-h-[calc(100dvh-var(--header-height)-1.5rem)] lg:overflow-auto">
-        {!order ? (
-          <>
-            <div className="space-y-2">
-              <Label>Order type</Label>
+      <aside className="hidden w-[380px] shrink-0 border-l border-[#d7e3f2] bg-white lg:flex lg:sticky lg:top-[var(--header-height)] lg:h-[calc(100dvh-var(--header-height))] lg:flex-col xl:w-[420px] dark:bg-card">
+        {orderPanel}
+      </aside>
+
+      {(cartCount > 0 || order) && (
+        <div
+          className={cn(
+            "fixed inset-x-3 z-40 lg:hidden",
+            MOBILE_CART_BAR_BOTTOM
+          )}
+        >
+          <button
+            type="button"
+            onClick={() => setMobileOrderOpen(true)}
+            className="flex w-full items-center gap-3 rounded-2xl bg-[#111827] px-4 py-3.5 text-white shadow-2xl"
+          >
+            <ShoppingBagIcon className="size-5 shrink-0 text-white/90" />
+            <span className="min-w-0 truncate text-sm font-medium text-white/90">
+              {order
+                ? order.orderNumber
+                : `${cartCount} item${cartCount === 1 ? "" : "s"}`}
+            </span>
+            <span className="ml-auto shrink-0 text-lg font-bold tabular-nums">
+              {money(displayTotal)}
+            </span>
+            <span className="shrink-0 rounded-xl bg-[#FF7900] px-3.5 py-2 text-sm font-semibold">
+              View order →
+            </span>
+          </button>
+        </div>
+      )}
+
+      <Sheet open={mobileOrderOpen} onOpenChange={setMobileOrderOpen}>
+        <SheetContent
+          side="bottom"
+          className="max-h-[90dvh] rounded-t-2xl p-0 sm:max-w-none"
+          showCloseButton
+        >
+          <SheetHeader className="sr-only">
+            <SheetTitle>Current order</SheetTitle>
+          </SheetHeader>
+          <div className="flex max-h-[90dvh] flex-col overflow-hidden">
+            {orderPanel}
+          </div>
+        </SheetContent>
+      </Sheet>
+
+      <Dialog open={checkoutOpen} onOpenChange={setCheckoutOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {waiterFloatMode ? "Pay reception" : "Checkout"}
+            </DialogTitle>
+            <DialogDescription>
+              {order
+                ? `Collect payment for ${order.orderNumber}`
+                : "Collect payment"}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3 py-2">
+            <div className="space-y-1.5">
+              <Label>Method</Label>
               <Select
-                value={orderType}
+                value={payMethod}
                 onValueChange={(v: string | null) => {
-                  if (v) setOrderType(v as OrderType)
+                  if (v) setPayMethod(v as PaymentMethod)
                 }}
-                items={(
-                  ["dine_in", "takeaway", "online", "delivery"] as const
-                ).map((t) => ({
-                  value: t,
-                  label: t.replace("_", " "),
-                }))}
+                items={[
+                  { value: "card", label: "Card" },
+                  ...(canUseCash(user)
+                    ? [{ value: "cash", label: "Cash" }]
+                    : []),
+                  { value: "mobile_wallet", label: "Mobile wallet" },
+                ]}
               >
                 <SelectTrigger className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {(
-                    ["dine_in", "takeaway", "online", "delivery"] as const
-                  ).map((t) => (
-                    <SelectItem key={t} value={t}>
-                      {t.replace("_", " ")}
-                    </SelectItem>
-                  ))}
+                  <SelectItem value="card">Card</SelectItem>
+                  {canUseCash(user) ? (
+                    <SelectItem value="cash">Cash</SelectItem>
+                  ) : null}
+                  <SelectItem value="mobile_wallet">Mobile wallet</SelectItem>
                 </SelectContent>
               </Select>
             </div>
-
-            {orderType === "dine_in" ? (
-              <div className="space-y-2">
-                <Label>Table</Label>
-                <Select
-                  value={tableId || null}
-                  onValueChange={(v: string | null) => setTableId(v ?? "")}
-                  items={tables.map((t) => ({
-                    value: t.id,
-                    label: `${t.name} · ${t.status}`,
-                  }))}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue placeholder="Select table" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {tables.map((t) => (
-                      <SelectItem key={t.id} value={t.id}>
-                        {t.name} · {t.status}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            ) : null}
-
-            <div className="space-y-2">
-              <Label>Notes</Label>
-              <Input
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="Allergies, requests…"
-              />
-            </div>
-
-            <div className="flex-1 space-y-2 overflow-auto">
-              <p className="text-sm font-medium">Cart</p>
-              {cart.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  Tap menu items to add them.
-                </p>
-              ) : (
-                cart.map((line) => (
-                  <div
-                    key={line.menuItemId}
-                    className="flex items-center justify-between gap-2 text-sm"
-                  >
-                    <div className="flex min-w-0 items-center gap-2">
-                      <MenuItemImage
-                        src={line.imageUrl}
-                        alt={line.name}
-                        className="size-10 shrink-0 rounded-lg"
-                      />
-                      <div className="min-w-0">
-                        <p className="truncate">
-                          {line.quantity}× {line.name}
-                        </p>
-                        <p className="text-muted-foreground">
-                          {money(line.price * line.quantity)}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex gap-1">
-                      <Button
-                        size="icon-xs"
-                        variant="outline"
-                        onClick={() =>
-                          setCart((prev) =>
-                            prev
-                              .map((l) =>
-                                l.menuItemId === line.menuItemId
-                                  ? { ...l, quantity: l.quantity - 1 }
-                                  : l
-                              )
-                              .filter((l) => l.quantity > 0)
-                          )
-                        }
-                      >
-                        −
-                      </Button>
-                      <Button
-                        size="icon-xs"
-                        variant="outline"
-                        onClick={() =>
-                          setCart((prev) =>
-                            prev.map((l) =>
-                              l.menuItemId === line.menuItemId
-                                ? { ...l, quantity: l.quantity + 1 }
-                                : l
-                            )
-                          )
-                        }
-                      >
-                        +
-                      </Button>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-
-            <div className="flex items-center justify-between border-t pt-3 text-sm font-medium">
-              <span>Subtotal</span>
-              <span className="tabular-nums">{money(cartTotal)}</span>
-            </div>
-            <Button disabled={busy} onClick={createOrder}>
-              Create order
-            </Button>
-          </>
-        ) : (
-          <>
-            <div className="space-y-1">
-              <div className="flex items-center justify-between gap-2">
-                <p className="font-semibold">{order.orderNumber}</p>
-                <div className="flex gap-1">
-                  <Badge variant="outline" className="capitalize">
-                    {order.status}
-                  </Badge>
-                  <Badge variant="secondary" className="capitalize">
-                    {order.paymentStatus ?? "unpaid"}
-                  </Badge>
-                </div>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                {order.type.replace("_", " ")}
-                {order.table ? ` · ${order.table.name}` : ""}
-              </p>
-            </div>
-
-            <div className="max-h-48 space-y-2 overflow-auto">
-              {order.items.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex items-start justify-between gap-2 text-sm"
-                >
-                  <div>
-                    <p>
-                      {item.quantity}× {item.name}
-                    </p>
-                    <p className="text-xs text-muted-foreground capitalize">
-                      {item.status}
-                      {item.notes ? ` · ${item.notes}` : ""}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <p className="tabular-nums">{money(item.lineTotal)}</p>
-                    {canVoid(user) && item.status !== "voided" ? (
-                      <button
-                        type="button"
-                        className="text-xs text-destructive underline-offset-2 hover:underline"
-                        onClick={() => voidLine(item.id)}
-                      >
-                        Void
-                      </button>
-                    ) : null}
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="space-y-1 border-t pt-3 text-sm">
-              <Row label="Subtotal" value={money(order.subtotal)} />
-              <Row label="Discount" value={money(order.discountAmount)} />
-              <Row label="Tax" value={money(order.taxAmount)} />
-              {order.serviceChargeAmount != null ? (
-                <Row
-                  label="Service"
-                  value={money(order.serviceChargeAmount)}
-                />
-              ) : null}
-              <Row label="Total" value={money(order.total)} bold />
-            </div>
-
-            {hasRole(user, ["owner", "manager", "cashier"]) ? (
-              <div className="flex gap-2">
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1.5">
+                <Label>Amount</Label>
                 <Input
                   type="number"
-                  placeholder="% discount"
-                  value={discountPercent}
-                  onChange={(e) => setDiscountPercent(e.target.value)}
+                  step="0.01"
+                  value={payAmount}
+                  onChange={(e) => setPayAmount(e.target.value)}
                 />
-                <Button
-                  variant="outline"
-                  disabled={busy}
-                  onClick={applyDiscount}
-                >
-                  Apply
-                </Button>
               </div>
+              <div className="space-y-1.5">
+                <Label>Tip</Label>
+                <Input
+                  type="number"
+                  step="0.01"
+                  value={tipAmount}
+                  onChange={(e) => setTipAmount(e.target.value)}
+                />
+              </div>
+            </div>
+            {payMethod === "card" ? (
+              <Input
+                placeholder="Card last 4"
+                maxLength={4}
+                value={cardLast4}
+                onChange={(e) => setCardLast4(e.target.value)}
+              />
             ) : null}
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setCheckoutOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              disabled={busy}
+              className="bg-[#FF7900] text-white hover:bg-[#e56d00]"
+              onClick={takePayment}
+            >
+              {waiterFloatMode ? "Pay & send to kitchen" : "Take payment"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}
 
-            {waiterFloatMode ? (
-              <p className="rounded-lg bg-[#FFF3E8] px-3 py-2 text-xs text-[#082B60]">
-                Waiter-float mode: pay at reception to approve, then kitchen
-                runs. Guest pays the waiter offline.
-              </p>
-            ) : null}
+function CategoryPill({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean
+  onClick: () => void
+  children: React.ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        "shrink-0 rounded-full px-4 py-2 text-sm font-semibold shadow-sm transition-colors",
+        active
+          ? "bg-[#FF7900] text-white shadow-[#FF7900]/25"
+          : "bg-white text-[#082B60] hover:bg-white dark:bg-card"
+      )}
+    >
+      {children}
+    </button>
+  )
+}
 
-            {!waiterFloatMode &&
-            (order.status === "pending" || order.status === "confirmed") ? (
-              <Button disabled={busy} onClick={sendToKitchen}>
-                Send to kitchen
-              </Button>
-            ) : null}
+function OrderPanel({
+  userName,
+  order,
+  orderType,
+  selectedTableName,
+  cart,
+  notes,
+  onNotesChange,
+  displaySubtotal,
+  displayDiscount,
+  displayTotal,
+  busy,
+  waiterFloatMode,
+  canVoid: allowVoid,
+  canDiscount,
+  discountPercent,
+  onDiscountPercentChange,
+  onApplyDiscount,
+  onBumpQty,
+  onVoidLine,
+  onHold,
+  onSendKitchen,
+  onPay,
+  onPrint,
+  onMarkServed,
+  onNewTicket,
+  canHold,
+  canSend,
+  canPay,
+  showMarkServed,
+}: {
+  userName: string
+  order: Order | null
+  orderType: OrderType
+  selectedTableName?: string
+  cart: CartLine[]
+  notes: string
+  onNotesChange: (v: string) => void
+  displaySubtotal: number
+  displayDiscount: number
+  displayTotal: number
+  busy: boolean
+  waiterFloatMode: boolean
+  canVoid: boolean
+  canDiscount: boolean
+  discountPercent: string
+  onDiscountPercentChange: (v: string) => void
+  onApplyDiscount: () => void
+  onBumpQty: (menuItemId: string, delta: number) => void
+  onVoidLine: (itemId: string) => void
+  onHold: () => void
+  onSendKitchen: () => void
+  onPay: () => void
+  onPrint: () => void
+  onMarkServed: () => void
+  onNewTicket: () => void
+  canHold: boolean
+  canSend: boolean
+  canPay: boolean
+  showMarkServed: boolean
+}) {
+  const type = order?.type ?? orderType
+  const TypeIcon =
+    ORDER_TYPES.find((t) => t.value === type)?.icon ?? UtensilsCrossedIcon
 
-            {waiterFloatMode &&
-            (order.status === "pending" || order.status === "confirmed") &&
-            order.paymentStatus === "paid" ? (
-              <Button disabled={busy} onClick={sendToKitchen}>
-                Send to kitchen
-              </Button>
-            ) : null}
+  return (
+    <div className="flex h-full min-h-0 flex-col bg-white dark:bg-card">
+      <div className="flex items-center justify-between gap-3 px-4 pt-4 pb-2">
+        <p className="text-xl font-bold text-[#111827]">
+          {order?.orderNumber ?? "New order"}
+        </p>
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFF3E8] px-3 py-1 text-xs font-semibold text-[#FF7900]">
+          <TypeIcon className="size-3.5" />
+          {orderTypeLabel(type)}
+        </span>
+      </div>
 
-            {(order.status === "ready" || order.status === "preparing") &&
-            order.paymentStatus === "paid" &&
-            waiterFloatMode ? (
-              <Button disabled={busy} onClick={markServed}>
-                Mark served & close
-              </Button>
-            ) : null}
+      <div className="flex flex-wrap gap-2 px-4 pb-3">
+        {(order?.table?.name || selectedTableName) && type === "dine_in" ? (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F3F4F6] px-3 py-1.5 text-xs font-medium text-[#082B60]">
+            <TableIcon className="size-3.5" />
+            {order?.table?.name ?? selectedTableName}
+          </span>
+        ) : null}
+        <span className="rounded-full bg-[#F3F4F6] px-3 py-1.5 text-xs font-medium text-[#082B60]">
+          Staff: {userName}
+        </span>
+        {order ? (
+          <>
+            <Badge variant="outline" className="capitalize">
+              {order.status}
+            </Badge>
+            <Badge variant="secondary" className="capitalize">
+              {order.paymentStatus ?? "unpaid"}
+            </Badge>
+          </>
+        ) : null}
+      </div>
 
-            {order.status === "ready" && !waiterFloatMode ? (
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4">
+        {!order && cart.length === 0 ? (
+          <p className="py-8 text-center text-sm text-muted-foreground">
+            Tap + on menu items to build the order.
+          </p>
+        ) : null}
+
+        {!order
+          ? cart.map((line) => (
+              <div
+                key={line.menuItemId}
+                className="flex items-center gap-3"
+              >
+                <MenuItemImage
+                  src={line.imageUrl}
+                  alt={line.name}
+                  className="size-12 shrink-0 rounded-xl"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-medium text-[#061B3B]">
+                    {line.name}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {money(line.price)}
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    className="flex size-7 items-center justify-center rounded-full border border-[#d7e3f2] text-[#082B60]"
+                    onClick={() => onBumpQty(line.menuItemId, -1)}
+                  >
+                    <MinusIcon className="size-3.5" />
+                  </button>
+                  <span className="w-5 text-center text-sm font-semibold tabular-nums">
+                    {line.quantity}
+                  </span>
+                  <button
+                    type="button"
+                    className="flex size-7 items-center justify-center rounded-full border border-[#d7e3f2] text-[#082B60]"
+                    onClick={() => onBumpQty(line.menuItemId, 1)}
+                  >
+                    <PlusIcon className="size-3.5" />
+                  </button>
+                </div>
+                <p className="w-16 text-right text-sm font-semibold tabular-nums text-[#061B3B]">
+                  {money(line.price * line.quantity)}
+                </p>
+              </div>
+            ))
+          : order.items.map((item) => (
+              <div key={item.id} className="flex items-start gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="font-medium text-[#061B3B]">
+                    {item.quantity}× {item.name}
+                  </p>
+                  <p className="text-xs capitalize text-muted-foreground">
+                    {item.status}
+                    {item.notes ? ` · ${item.notes}` : ""}
+                  </p>
+                  {allowVoid && item.status !== "voided" ? (
+                    <button
+                      type="button"
+                      className="mt-0.5 text-xs text-destructive underline-offset-2 hover:underline"
+                      onClick={() => onVoidLine(item.id)}
+                    >
+                      Void
+                    </button>
+                  ) : null}
+                </div>
+                <p className="text-sm font-semibold tabular-nums">
+                  {money(item.lineTotal)}
+                </p>
+              </div>
+            ))}
+
+        {!order ? (
+          <Textarea
+            value={notes}
+            onChange={(e) => onNotesChange(e.target.value)}
+            placeholder="Add order notes…"
+            className="min-h-16 resize-none rounded-xl"
+          />
+        ) : order.notes ? (
+          <p className="rounded-xl bg-[#F5F8FC] px-3 py-2 text-xs text-muted-foreground">
+            {order.notes}
+          </p>
+        ) : null}
+      </div>
+
+      <div className="space-y-3 border-t border-[#d7e3f2] px-4 py-4">
+        <div className="space-y-1 text-sm">
+          <Row label="Subtotal" value={money(displaySubtotal)} />
+          <Row label="Discount" value={money(displayDiscount)} />
+          {order ? <Row label="Tax" value={money(order.taxAmount)} /> : null}
+          <Row label="Total" value={money(displayTotal)} bold />
+        </div>
+
+        {order && canDiscount ? (
+          <div className="flex gap-2">
+            <Input
+              type="number"
+              placeholder="% discount"
+              value={discountPercent}
+              onChange={(e) => onDiscountPercentChange(e.target.value)}
+            />
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={onApplyDiscount}
+            >
+              Apply
+            </Button>
+          </div>
+        ) : null}
+
+        {waiterFloatMode ? (
+          <p className="rounded-lg bg-[#FFF3E8] px-3 py-2 text-xs text-[#082B60]">
+            Waiter-float mode: pay at reception to approve, then kitchen runs.
+          </p>
+        ) : null}
+
+        <div className="grid grid-cols-2 gap-2">
+          <Button
+            variant="outline"
+            className="h-11"
+            disabled={busy || !canHold}
+            onClick={onHold}
+          >
+            <PauseIcon className="size-4" />
+            Hold
+          </Button>
+          <Button
+            variant="outline"
+            className="h-11"
+            disabled={busy || !canSend}
+            onClick={onSendKitchen}
+          >
+            <ChefHatIcon className="size-4" />
+            Send to Kitchen
+          </Button>
+        </div>
+
+        <Button
+          className="h-12 w-full bg-[#FF7900] text-base text-white hover:bg-[#e56d00]"
+          disabled={busy || !canPay}
+          onClick={onPay}
+        >
+          <CreditCardIcon className="size-4" />
+          Pay {money(displayTotal)}
+        </Button>
+
+        {order ? (
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" size="sm" onClick={onPrint}>
+              Print
+            </Button>
+            {showMarkServed ? (
               <Button
                 variant="outline"
+                size="sm"
                 disabled={busy}
-                onClick={markServed}
+                onClick={onMarkServed}
               >
-                Mark served
+                {waiterFloatMode ? "Mark served & close" : "Mark served"}
               </Button>
             ) : null}
-
-            <Button variant="outline" onClick={printTicket}>
-              Print ticket
-            </Button>
-
-            {order.status !== "completed" &&
-            order.status !== "cancelled" &&
-            order.paymentStatus !== "paid" ? (
-              <div className="space-y-2 border-t pt-3">
-                <p className="text-sm font-medium">
-                  {waiterFloatMode
-                    ? "Pay reception (waiter float)"
-                    : "Checkout"}
-                </p>
-                <Select
-                  value={payMethod}
-                  onValueChange={(v: string | null) => {
-                    if (v) setPayMethod(v as PaymentMethod)
-                  }}
-                  items={[
-                    { value: "card", label: "Card" },
-                    ...(canUseCash(user)
-                      ? [{ value: "cash", label: "Cash" }]
-                      : []),
-                    { value: "mobile_wallet", label: "Mobile wallet" },
-                  ]}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="card">Card</SelectItem>
-                    {canUseCash(user) ? (
-                      <SelectItem value="cash">Cash</SelectItem>
-                    ) : null}
-                    <SelectItem value="mobile_wallet">Mobile wallet</SelectItem>
-                  </SelectContent>
-                </Select>
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="space-y-1">
-                    <Label className="text-xs">Amount</Label>
-                    <Input
-                      type="number"
-                      step="0.01"
-                      value={payAmount}
-                      onChange={(e) => setPayAmount(e.target.value)}
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="text-xs">Tip</Label>
-                    <Input
-                      type="number"
-                      step="0.01"
-                      value={tipAmount}
-                      onChange={(e) => setTipAmount(e.target.value)}
-                    />
-                  </div>
-                </div>
-                {payMethod === "card" ? (
-                  <Input
-                    placeholder="Card last 4"
-                    maxLength={4}
-                    value={cardLast4}
-                    onChange={(e) => setCardLast4(e.target.value)}
-                  />
-                ) : null}
-                <Button disabled={busy} onClick={takePayment}>
-                  {waiterFloatMode ? "Pay & send to kitchen" : "Take payment"}
-                </Button>
-              </div>
-            ) : null}
-
-            <Button variant="outline" onClick={newTicket}>
+            <Button variant="ghost" size="sm" onClick={onNewTicket}>
               New ticket
             </Button>
-          </>
-        )}
-      </aside>
+          </div>
+        ) : null}
+      </div>
     </div>
   )
 }
@@ -878,7 +1248,10 @@ function Row({
 }) {
   return (
     <div
-      className={`flex justify-between ${bold ? "font-semibold" : "text-muted-foreground"}`}
+      className={cn(
+        "flex justify-between",
+        bold ? "text-base font-semibold text-[#061B3B]" : "text-muted-foreground"
+      )}
     >
       <span>{label}</span>
       <span className="tabular-nums text-foreground">{value}</span>

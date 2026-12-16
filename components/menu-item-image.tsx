@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { resolveMediaUrl } from "@/lib/api/client"
 import { cn } from "@/lib/utils"
 
 type MenuItemImageProps = {
@@ -18,8 +19,14 @@ export function MenuItemImage({
   imgClassName,
   fallbackClassName,
 }: MenuItemImageProps) {
+  const resolved = resolveMediaUrl(src)
   const [failed, setFailed] = React.useState(false)
-  const showImage = Boolean(src) && !failed
+
+  React.useEffect(() => {
+    setFailed(false)
+  }, [resolved])
+
+  const showImage = Boolean(resolved) && !failed
 
   return (
     <div
@@ -31,7 +38,7 @@ export function MenuItemImage({
       {showImage ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={src!}
+          src={resolved!}
           alt={alt}
           loading="lazy"
           decoding="async"

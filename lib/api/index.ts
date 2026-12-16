@@ -1,4 +1,4 @@
-import { apiRequest } from "@/lib/api/client"
+import { apiRequest, apiUpload } from "@/lib/api/client"
 import type {
   Attendance,
   AuthResponse,
@@ -8,6 +8,7 @@ import type {
   DashboardAnalytics,
   Ingredient,
   KdsTicket,
+  MediaAsset,
   MenuCategory,
   MenuItem,
   Order,
@@ -144,6 +145,18 @@ export const api = {
       }),
     deleteItem: (token: string, id: string) =>
       apiRequest<{ deleted: boolean }>(`/menu/items/${id}`, {
+        method: "DELETE",
+        token,
+      }),
+  },
+
+  media: {
+    list: (token: string, query?: { search?: string; page?: number; limit?: number }) =>
+      apiRequest<MediaAsset[]>("/media", { token, query }),
+    upload: (token: string, file: File) =>
+      apiUpload<MediaAsset>("/media/upload", file, token),
+    delete: (token: string, id: string) =>
+      apiRequest<{ deleted: boolean }>(`/media/${id}`, {
         method: "DELETE",
         token,
       }),

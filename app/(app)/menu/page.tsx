@@ -8,6 +8,7 @@ import { useApi } from "@/hooks/use-api"
 import { api } from "@/lib/api"
 import type { MenuCategory, MenuItem, PrepStation } from "@/lib/api/types"
 import { money, num } from "@/lib/format"
+import { MediaImageField } from "@/components/media-image-field"
 import { MenuItemImage } from "@/components/menu-item-image"
 import {
   EmptyState,
@@ -537,22 +538,14 @@ export default function MenuPage() {
                   }
                 />
               </Field>
-              <Field label="Image URL" className="sm:col-span-2">
-                <Input
-                  placeholder="https://…"
+              <div className="sm:col-span-2">
+                <MediaImageField
+                  label="Image"
                   value={form.imageUrl}
-                  onChange={(e) =>
-                    setForm({ ...form, imageUrl: e.target.value })
-                  }
+                  alt={form.name || "Preview"}
+                  onChange={(imageUrl) => setForm({ ...form, imageUrl })}
                 />
-                {form.imageUrl.trim() ? (
-                  <MenuItemImage
-                    src={form.imageUrl.trim()}
-                    alt={form.name || "Preview"}
-                    className="mt-2 aspect-video w-full rounded-lg"
-                  />
-                ) : null}
-              </Field>
+              </div>
               <Field label="Price">
                 <Input
                   type="number"

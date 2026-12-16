@@ -110,6 +110,18 @@ export interface MenuItem {
   updatedAt?: string
 }
 
+export interface MediaAsset {
+  id: string
+  filename: string
+  originalName: string
+  mimeType: string
+  size: number
+  url: string
+  uploadedById: string | null
+  createdAt: string
+  updatedAt?: string
+}
+
 export interface MenuCategory {
   id: string
   name: string

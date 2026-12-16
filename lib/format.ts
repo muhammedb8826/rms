@@ -5,10 +5,10 @@ export function num(value: string | number | null | undefined): number {
 }
 
 export function money(value: string | number | null | undefined): string {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
+  const formatted = new Intl.NumberFormat("en-ET", {
+    maximumFractionDigits: 0,
   }).format(num(value))
+  return `${formatted} ETB`
 }
 
 export function percent(value: string | number | null | undefined): string {

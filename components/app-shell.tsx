@@ -7,6 +7,7 @@ import {
   BookOpenIcon,
   CalendarDaysIcon,
   ChefHatIcon,
+  ClipboardListIcon,
   LayoutDashboardIcon,
   PackageIcon,
   SettingsIcon,
@@ -18,6 +19,8 @@ import {
 } from "lucide-react"
 
 import { useRequireAuth } from "@/components/auth-provider"
+import { MobileBottomNav } from "@/components/mobile-bottom-nav"
+import { MobileOpsHeader } from "@/components/mobile-ops-header"
 import { NavUser } from "@/components/nav-user"
 import { ThemeToggle } from "@/components/theme-toggle"
 import {
@@ -78,6 +81,13 @@ const NAV_ITEMS: NavItem[] = [
     title: "POS",
     url: "/pos",
     icon: <UtensilsCrossedIcon />,
+    visible: (u) => hasRole(u, POS_ROLES),
+    group: "ops",
+  },
+  {
+    title: "Orders",
+    url: "/orders",
+    icon: <ClipboardListIcon />,
     visible: (u) => hasRole(u, POS_ROLES),
     group: "ops",
   },
@@ -150,6 +160,7 @@ const TITLES: Record<string, string> = {
   "/dashboard": "Dashboard",
   "/floor": "Floor plan",
   "/pos": "Point of sale",
+  "/orders": "Orders",
   "/kds": "Kitchen display",
   "/menu": "Menu",
   "/inventory": "Inventory",
@@ -180,6 +191,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       }))
       .filter((g) => g.items.length > 0)
   }, [items])
+
+  const useOpsMobileChrome =
+    pathname === "/pos" ||
+    pathname.startsWith("/pos/") ||
+    pathname === "/orders" ||
+    pathname.startsWith("/orders/") ||
+    pathname === "/floor" ||
+    pathname.startsWith("/floor/")
 
   if (!ready || !user) {
     return (
@@ -273,8 +292,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           />
         </SidebarFooter>
       </Sidebar>
-      <SidebarInset className="bg-workspace">
-        <header className="sticky top-0 z-20 flex h-(--header-height) shrink-0 items-center gap-2 border-b border-border/70 bg-card/90 backdrop-blur supports-backdrop-filter:bg-card/75">
+      <SidebarInset className="bg-[#F3F4F6] max-lg:h-svh max-lg:max-h-svh max-lg:overflow-hidden dark:bg-workspace">
+        {useOpsMobileChrome ? <MobileOpsHeader /> : null}
+        <header
+          className={cn(
+            "sticky top-0 z-20 flex h-(--header-height) shrink-0 items-center gap-2 border-b border-border/70 bg-card/90 backdrop-blur supports-backdrop-filter:bg-card/75",
+            useOpsMobileChrome && "hidden lg:flex"
+          )}
+        >
           <div className="flex w-full items-center gap-2 px-3 sm:px-4 lg:px-6">
             <SidebarTrigger className="-ml-1" />
             <Separator
@@ -298,6 +323,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="q-fade-in flex min-h-0 flex-1 flex-col overflow-auto">
           {children}
         </div>
+        <MobileBottomNav />
       </SidebarInset>
     </SidebarProvider>
   )

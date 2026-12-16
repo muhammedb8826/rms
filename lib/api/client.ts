@@ -154,4 +154,50 @@ export function getApiBaseUrl() {
   return API_BASE
 }
 
+/** Resolve relative `/uploads/...` paths against the API origin. */
+export function resolveMediaUrl(url?: string | null): string | null {
+  if (!url) return null
+  if (/^https?:\/\//i.test(url) || url.startsWith("data:")) return url
+  if (url.startsWith("/")) return `${API_BASE}${url}`
+  return url
+}
+
+export async function apiUpload<T>(
+  path: string,
+  file: File,
+  token?: string | null,
+  fieldName = "file"
+): Promise<T> {
+  const headers: HeadersInit = {}
+  if (token) {
+    headers.Authorization = `Bearer ${token}`
+  }
+
+  const body = new FormData()
+  body.append(fieldName, file)
+
+  const response = await fetch(buildUrl(path), {
+    method: "POST",
+    headers,
+    body,
+  })
+
+  const text = await response.text()
+  const payload = text ? (JSON.parse(text) as unknown) : null
+
+  if (!response.ok) {
+    const err = payload as {
+      statusCode?: number
+      message?: string | string[]
+      error?: string
+    } | null
+    const message = Array.isArray(err?.message)
+      ? err.message.join(", ")
+      : err?.message || response.statusText || "Upload failed"
+    throw new ApiError(err?.statusCode ?? response.status, message, err?.error)
+  }
+
+  return unwrapPayload<T>(payload)
+}
+
 export { API_BASE }
