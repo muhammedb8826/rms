@@ -96,6 +96,7 @@ export const api = {
       body: {
         name: string
         description?: string
+        imageUrl?: string
         price: number
         categoryId: string
         prepStation?: string
@@ -110,6 +111,7 @@ export const api = {
       body: Partial<{
         name: string
         description: string
+        imageUrl: string | null
         price: number
         categoryId: string
         prepStation: string

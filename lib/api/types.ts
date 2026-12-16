@@ -82,6 +82,7 @@ export interface MenuItem {
   id: string
   name: string
   description: string | null
+  imageUrl: string | null
   price: string | number
   prepStation: PrepStation
   isAvailable: boolean
@@ -368,6 +369,7 @@ export interface Recipe {
 export interface RecipeCosting {
   recipeId: string
   menuItem: string
+  imageUrl?: string | null
   menuPrice: number
   foodCost: number
   foodCostPercent: number
@@ -425,7 +427,12 @@ export interface DashboardAnalytics {
   profit: number
   profitMargin: number
   peakHours: { hour: number; orders: number; revenue: number }[]
-  topMenuItems: { name: string; quantity: number; revenue: number }[]
+  topMenuItems: {
+    name: string
+    quantity: number
+    revenue: number
+    imageUrl?: string | null
+  }[]
 }
 
 export class ApiError extends Error {

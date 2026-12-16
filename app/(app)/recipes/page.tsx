@@ -12,6 +12,7 @@ import type {
   RecipeCosting,
 } from "@/lib/api/types"
 import { money, num, percent } from "@/lib/format"
+import { MenuItemImage } from "@/components/menu-item-image"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -250,8 +251,17 @@ export default function RecipesPage() {
               <TableBody>
                 {recipes.map((recipe) => (
                   <TableRow key={recipe.id}>
-                    <TableCell className="font-medium">
-                      {recipe.menuItem?.name ?? recipe.menuItemId}
+                    <TableCell>
+                      <div className="flex items-center gap-2">
+                        <MenuItemImage
+                          src={recipe.menuItem?.imageUrl}
+                          alt={recipe.menuItem?.name ?? "Item"}
+                          className="size-9 rounded-lg"
+                        />
+                        <span className="font-medium">
+                          {recipe.menuItem?.name ?? recipe.menuItemId}
+                        </span>
+                      </div>
                     </TableCell>
                     <TableCell>
                       <Badge variant="outline">
@@ -289,31 +299,54 @@ export default function RecipesPage() {
         <h2 className="mb-3 text-sm font-medium">Recipe costing</h2>
         {costing ? (
           <div className="space-y-4">
-            <div>
-              <p className="text-lg font-semibold">{costing.menuItem}</p>
-              <p className="text-sm text-muted-foreground">
-                Menu price {money(costing.menuPrice)}
-              </p>
+            <div className="flex items-start gap-3">
+              <MenuItemImage
+                src={costing.imageUrl}
+                alt={costing.menuItem}
+                className="size-16 shrink-0 rounded-xl"
+              />
+              <div>
+                <p className="text-lg font-semibold text-[#061B3B]">
+                  {costing.menuItem}
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  Selling price {money(costing.menuPrice)}
+                </p>
+              </div>
             </div>
             <div className="grid grid-cols-2 gap-3 text-sm">
-              <div className="rounded-lg bg-muted/50 p-3">
-                <p className="text-muted-foreground">Food cost</p>
-                <p className="text-lg font-semibold tabular-nums">
+              <div className="rounded-lg bg-[#EFF5FC] p-3">
+                <p className="text-muted-foreground">Ingredient cost</p>
+                <p className="text-lg font-semibold tabular-nums text-[#061B3B]">
                   {money(costing.foodCost)}
                 </p>
               </div>
-              <div className="rounded-lg bg-muted/50 p-3">
-                <p className="text-muted-foreground">Cost %</p>
-                <p className="text-lg font-semibold tabular-nums">
+              <div className="rounded-lg bg-[#EFF5FC] p-3">
+                <p className="text-muted-foreground">Food cost %</p>
+                <p className="text-lg font-semibold tabular-nums text-[#FF7900]">
                   {percent(costing.foodCostPercent)}
                 </p>
+              </div>
+            </div>
+            <div>
+              <div className="mb-2 flex justify-between text-xs text-muted-foreground">
+                <span>Cost</span>
+                <span>Margin</span>
+              </div>
+              <div className="flex h-2 overflow-hidden rounded-full bg-[#1DB954]/30">
+                <div
+                  className="h-full bg-[#FF7900]"
+                  style={{
+                    width: `${Math.min(100, Math.max(0, costing.foodCostPercent))}%`,
+                  }}
+                />
               </div>
             </div>
             <ul className="space-y-2 text-sm">
               {costing.ingredients.map((line) => (
                 <li
                   key={`${line.name}-${line.quantity}`}
-                  className="flex justify-between gap-2 border-b pb-2 last:border-0"
+                  className="flex justify-between gap-2 border-b border-[#d7e3f2] pb-2 last:border-0"
                 >
                   <span>
                     {line.name}

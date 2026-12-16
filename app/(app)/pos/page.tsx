@@ -17,6 +17,7 @@ import type {
 } from "@/lib/api/types"
 import { money, num } from "@/lib/format"
 import { canUseCash, canVoid, hasRole } from "@/lib/permissions"
+import { MenuItemImage } from "@/components/menu-item-image"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -35,6 +36,7 @@ type CartLine = {
   price: number
   quantity: number
   notes: string
+  imageUrl?: string | null
 }
 
 export default function PosPage() {
@@ -158,6 +160,7 @@ function PosPageInner() {
     id: string
     name: string
     price: string | number
+    imageUrl?: string | null
   }) {
     setCart((prev) => {
       const existing = prev.find((l) => l.menuItemId === item.id)
@@ -176,6 +179,7 @@ function PosPageInner() {
           price: num(item.price),
           quantity: 1,
           notes: "",
+          imageUrl: item.imageUrl,
         },
       ]
     })
@@ -331,12 +335,12 @@ function PosPageInner() {
   }
 
   return (
-    <div className="grid flex-1 gap-4 p-4 lg:grid-cols-[1fr_360px] lg:p-6">
-      <section className="space-y-4">
+    <div className="grid flex-1 gap-3 p-3 sm:gap-4 sm:p-4 lg:grid-cols-[minmax(0,1fr)_360px] lg:p-6 xl:grid-cols-[minmax(0,1fr)_400px]">
+      <section className="order-2 space-y-4 lg:order-1">
         {canUseCash(user) ? (
-          <div className="flex flex-wrap items-end gap-2 rounded-lg border p-3 text-sm">
+          <div className="q-surface flex flex-col gap-3 p-3 text-sm sm:flex-row sm:flex-wrap sm:items-end">
             <div className="mr-auto">
-              <p className="font-medium">Cash register</p>
+              <p className="font-medium text-[#082B60]">Cash register</p>
               <p className="text-xs text-muted-foreground">
                 {cashSession
                   ? `Open since ${new Date(cashSession.openedAt).toLocaleTimeString()}`
@@ -391,19 +395,30 @@ function PosPageInner() {
           ))}
         </div>
 
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
           {items.map((item) => (
             <button
               key={item.id}
               type="button"
               onClick={() => addToCart(item)}
-              className="rounded-lg border bg-background p-3 text-left transition hover:bg-muted"
+              className="q-press q-interactive group overflow-hidden rounded-xl border border-[#d7e3f2] bg-card text-left shadow-sm hover:border-[#FF7900]/45"
             >
-              <p className="font-medium">{item.name}</p>
-              <p className="line-clamp-2 text-xs text-muted-foreground">
-                {item.description}
-              </p>
-              <p className="mt-2 text-sm tabular-nums">{money(item.price)}</p>
+              <MenuItemImage
+                src={item.imageUrl}
+                alt={item.name}
+                className="aspect-[4/3] w-full"
+              />
+              <div className="space-y-1 p-3">
+                <p className="line-clamp-1 font-medium text-[#061B3B]">
+                  {item.name}
+                </p>
+                <p className="line-clamp-2 text-xs text-muted-foreground">
+                  {item.description}
+                </p>
+                <p className="pt-1 text-sm font-semibold tabular-nums text-[#FF7900]">
+                  {money(item.price)}
+                </p>
+              </div>
             </button>
           ))}
           {items.length === 0 ? (
@@ -414,7 +429,7 @@ function PosPageInner() {
         </div>
       </section>
 
-      <aside className="flex flex-col gap-4 rounded-xl border p-4">
+      <aside className="q-surface order-1 flex flex-col gap-4 p-3 sm:p-4 lg:order-2 lg:sticky lg:top-[calc(var(--header-height)+0.75rem)] lg:max-h-[calc(100dvh-var(--header-height)-1.5rem)] lg:overflow-auto">
         {!order ? (
           <>
             <div className="space-y-2">
@@ -480,15 +495,22 @@ function PosPageInner() {
                 cart.map((line) => (
                   <div
                     key={line.menuItemId}
-                    className="flex items-start justify-between gap-2 text-sm"
+                    className="flex items-center justify-between gap-2 text-sm"
                   >
-                    <div>
-                      <p>
-                        {line.quantity}× {line.name}
-                      </p>
-                      <p className="text-muted-foreground">
-                        {money(line.price * line.quantity)}
-                      </p>
+                    <div className="flex min-w-0 items-center gap-2">
+                      <MenuItemImage
+                        src={line.imageUrl}
+                        alt={line.name}
+                        className="size-10 shrink-0 rounded-lg"
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate">
+                          {line.quantity}× {line.name}
+                        </p>
+                        <p className="text-muted-foreground">
+                          {money(line.price * line.quantity)}
+                        </p>
+                      </div>
                     </div>
                     <div className="flex gap-1">
                       <Button

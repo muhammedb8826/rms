@@ -101,17 +101,17 @@ export default function KdsPage() {
   }
 
   return (
-    <div className="flex flex-1 flex-col gap-4 p-4 lg:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <span className="text-sm text-muted-foreground">Station</span>
+    <div className="flex flex-1 flex-col gap-4 p-3 sm:p-4 lg:p-6">
+      <div className="q-surface flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-1 flex-wrap items-center gap-2">
+          <span className="text-sm font-medium text-[#082B60]">Station</span>
           <Select
             value={station}
             onValueChange={(v) => {
               if (v) setStation(v as PrepStation | "all")
             }}
           >
-            <SelectTrigger className="w-40">
+            <SelectTrigger className="w-full sm:w-44">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -123,25 +123,39 @@ export default function KdsPage() {
             </SelectContent>
           </Select>
         </div>
-        <Badge variant="outline">
+        <Badge
+          variant="outline"
+          className={
+            connected
+              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-800"
+              : "border-[#FF7900]/40 bg-[#FFF3E8] text-[#082B60]"
+          }
+        >
+          <span
+            className={`mr-1.5 inline-block size-1.5 rounded-full ${
+              connected ? "animate-pulse bg-emerald-500" : "bg-[#FF7900]"
+            }`}
+          />
           {connected ? "Live · WebSocket" : "Polling"}
         </Badge>
       </div>
 
       {tickets.length === 0 ? (
-        <div className="flex flex-1 items-center justify-center rounded-xl border border-dashed text-sm text-muted-foreground">
+        <div className="flex flex-1 items-center justify-center rounded-2xl border border-dashed border-[#082B60]/20 bg-card text-sm text-muted-foreground">
           No active kitchen tickets
         </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3 2xl:grid-cols-4">
           {tickets.map((ticket) => (
             <article
               key={ticket.orderId}
-              className="flex flex-col gap-3 rounded-xl border bg-background p-4"
+              className="q-surface q-interactive flex flex-col gap-3 p-3 sm:p-4"
             >
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <p className="font-semibold">{ticket.orderNumber}</p>
+                  <p className="font-heading font-semibold text-[#061B3B]">
+                    {ticket.orderNumber}
+                  </p>
                   <p className="text-xs text-muted-foreground capitalize">
                     {ticket.type.replace("_", " ")}
                     {ticket.table ? ` · ${ticket.table.name}` : ""}
@@ -151,10 +165,10 @@ export default function KdsPage() {
                   variant="outline"
                   className={
                     ticket.elapsedSeconds > 600
-                      ? "border-rose-500/40 text-rose-700"
+                      ? "border-rose-500/40 bg-rose-50 text-rose-700"
                       : ticket.elapsedSeconds > 300
-                        ? "border-amber-500/40 text-amber-700"
-                        : ""
+                        ? "border-[#FF7900]/40 bg-[#FFF3E8] text-[#082B60]"
+                        : "border-[#082B60]/20 bg-[#EFF5FC] text-[#082B60]"
                   }
                 >
                   {formatElapsed(ticket.elapsedSeconds)}
@@ -165,10 +179,10 @@ export default function KdsPage() {
                 {ticket.items.map((item) => (
                   <li
                     key={item.id}
-                    className="rounded-lg border bg-muted/40 p-2 text-sm"
+                    className="rounded-xl border border-[#d7e3f2] bg-[#F4F7FB] p-2.5 text-sm"
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                      <div className="min-w-0">
                         <p className="font-medium">
                           {item.quantity}× {item.name}
                         </p>
@@ -184,6 +198,7 @@ export default function KdsPage() {
                       {NEXT_STATUS[item.status] ? (
                         <Button
                           size="sm"
+                          className="q-press w-full shrink-0 bg-[#FF7900] text-white hover:bg-[#e56d00] sm:w-auto"
                           onClick={() => bump(item.id, item.status)}
                         >
                           → {NEXT_STATUS[item.status]}

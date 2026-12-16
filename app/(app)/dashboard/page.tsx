@@ -9,6 +9,7 @@ import { api } from "@/lib/api"
 import type { DashboardAnalytics } from "@/lib/api/types"
 import { money, percent } from "@/lib/format"
 import { canViewDashboard } from "@/lib/permissions"
+import { MenuItemImage } from "@/components/menu-item-image"
 import { Badge } from "@/components/ui/badge"
 import {
   Card,
@@ -84,34 +85,40 @@ export default function DashboardPage() {
   }
 
   return (
-    <div className="flex flex-col gap-6 py-4 md:py-6">
-      <div className="grid grid-cols-1 gap-4 px-4 lg:px-6 @xl/main:grid-cols-2 @5xl/main:grid-cols-4">
+    <div className="flex flex-col gap-5 py-4 sm:gap-6 md:py-6">
+      <div className="grid grid-cols-1 gap-3 px-3 sm:grid-cols-2 sm:px-4 lg:grid-cols-4 lg:px-6">
         <Metric
           label="Revenue"
           value={money(data.dailyRevenue)}
           hint="Completed orders in range"
+          tone="navy"
         />
         <Metric
           label="Orders"
           value={String(data.completedOrders)}
           hint={`Avg ticket ${money(data.averageTicket)}`}
+          tone="orange"
         />
         <Metric
           label="Food cost"
           value={money(data.estimatedFoodCost)}
           hint="Estimated from recipes"
+          tone="blue"
         />
         <Metric
           label="Profit"
           value={money(data.profit)}
           hint={`Margin ${percent(data.profitMargin)}`}
+          tone="soft"
         />
       </div>
 
-      <div className="grid gap-6 px-4 lg:grid-cols-2 lg:px-6">
-        <div className="space-y-3">
-          <h2 className="text-sm font-medium">Peak hours</h2>
-          <div className="rounded-lg border">
+      <div className="grid gap-4 px-3 sm:gap-6 sm:px-4 lg:grid-cols-2 lg:px-6">
+        <div className="q-surface q-interactive space-y-3 overflow-hidden p-1">
+          <h2 className="font-heading px-3 pt-3 text-sm font-semibold">
+            Peak hours
+          </h2>
+          <div className="overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -122,12 +129,12 @@ export default function DashboardPage() {
               </TableHeader>
               <TableBody>
                 {data.peakHours.map((row) => (
-                  <TableRow key={row.hour}>
+                  <TableRow key={row.hour} className="hover:bg-[#EFF5FC]/70">
                     <TableCell>
                       {String(row.hour).padStart(2, "0")}:00
                     </TableCell>
                     <TableCell>{row.orders}</TableCell>
-                    <TableCell className="text-right">
+                    <TableCell className="text-right tabular-nums">
                       {money(row.revenue)}
                     </TableCell>
                   </TableRow>
@@ -144,9 +151,11 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        <div className="space-y-3">
-          <h2 className="text-sm font-medium">Top menu items</h2>
-          <div className="rounded-lg border">
+        <div className="q-surface q-interactive space-y-3 overflow-hidden p-1">
+          <h2 className="font-heading px-3 pt-3 text-sm font-semibold">
+            Top menu items
+          </h2>
+          <div className="overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -157,12 +166,26 @@ export default function DashboardPage() {
               </TableHeader>
               <TableBody>
                 {data.topMenuItems.map((row) => (
-                  <TableRow key={row.name}>
-                    <TableCell>{row.name}</TableCell>
+                  <TableRow key={row.name} className="hover:bg-[#FFF3E8]/70">
                     <TableCell>
-                      <Badge variant="outline">{row.quantity}</Badge>
+                      <div className="flex items-center gap-2.5">
+                        <MenuItemImage
+                          src={row.imageUrl}
+                          alt={row.name}
+                          className="size-9 rounded-full"
+                        />
+                        <span className="font-medium">{row.name}</span>
+                      </div>
                     </TableCell>
-                    <TableCell className="text-right">
+                    <TableCell>
+                      <Badge
+                        variant="outline"
+                        className="border-[#FF7900]/30 bg-[#FFF3E8] text-[#082B60]"
+                      >
+                        {row.quantity}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
                       {money(row.revenue)}
                     </TableCell>
                   </TableRow>
@@ -187,20 +210,37 @@ function Metric({
   label,
   value,
   hint,
+  tone,
 }: {
   label: string
   value: string
   hint: string
+  tone: "navy" | "orange" | "blue" | "soft"
 }) {
+  const toneClass =
+    tone === "navy"
+      ? "border-l-[#082B60]"
+      : tone === "orange"
+        ? "border-l-[#FF7900]"
+        : tone === "blue"
+          ? "border-l-[#3b82f6]"
+          : "border-l-[#EFF5FC]"
+
   return (
-    <Card>
-      <CardHeader>
-        <CardDescription>{label}</CardDescription>
-        <CardTitle className="text-2xl font-semibold tabular-nums">
+    <Card
+      className={`q-interactive border-l-4 shadow-sm ${toneClass}`}
+    >
+      <CardHeader className="gap-1">
+        <CardDescription className="text-xs uppercase tracking-[0.12em]">
+          {label}
+        </CardDescription>
+        <CardTitle className="font-heading text-2xl font-semibold tabular-nums sm:text-3xl">
           {value}
         </CardTitle>
       </CardHeader>
-      <CardFooter className="text-sm text-muted-foreground">{hint}</CardFooter>
+      <CardFooter className="text-xs text-muted-foreground sm:text-sm">
+        {hint}
+      </CardFooter>
     </Card>
   )
 }

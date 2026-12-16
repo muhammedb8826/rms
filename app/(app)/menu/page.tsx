@@ -7,6 +7,7 @@ import { useApi } from "@/hooks/use-api"
 import { api } from "@/lib/api"
 import type { MenuCategory, MenuItem, PrepStation } from "@/lib/api/types"
 import { money, num } from "@/lib/format"
+import { MenuItemImage } from "@/components/menu-item-image"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -43,6 +44,7 @@ export default function MenuPage() {
   const [form, setForm] = React.useState({
     name: "",
     description: "",
+    imageUrl: "",
     price: "",
     categoryId: "",
     prepStation: "general" as PrepStation,
@@ -101,6 +103,7 @@ export default function MenuPage() {
         api.menu.createItem(token, {
           name: form.name,
           description: form.description || undefined,
+          imageUrl: form.imageUrl.trim() || undefined,
           price: Number(form.price),
           categoryId: form.categoryId,
           prepStation: form.prepStation,
@@ -112,6 +115,7 @@ export default function MenuPage() {
         ...f,
         name: "",
         description: "",
+        imageUrl: "",
         price: "",
       }))
       toast.success("Menu item created")
@@ -180,6 +184,23 @@ export default function MenuPage() {
             />
           </div>
           <div className="space-y-2">
+            <Label>Image URL</Label>
+            <Input
+              placeholder="https://…"
+              value={form.imageUrl}
+              onChange={(e) =>
+                setForm({ ...form, imageUrl: e.target.value })
+              }
+            />
+            {form.imageUrl.trim() ? (
+              <MenuItemImage
+                src={form.imageUrl.trim()}
+                alt={form.name || "Preview"}
+                className="mt-1 aspect-video w-full rounded-lg"
+              />
+            ) : null}
+          </div>
+          <div className="space-y-2">
             <Label>Price</Label>
             <Input
               type="number"
@@ -242,6 +263,7 @@ export default function MenuPage() {
           <Table>
             <TableHeader>
               <TableRow>
+                <TableHead className="w-14" />
                 <TableHead>Item</TableHead>
                 <TableHead>Category</TableHead>
                 <TableHead>Station</TableHead>
@@ -253,6 +275,13 @@ export default function MenuPage() {
             <TableBody>
               {items.map((item) => (
                 <TableRow key={item.id}>
+                  <TableCell>
+                    <MenuItemImage
+                      src={item.imageUrl}
+                      alt={item.name}
+                      className="size-10 rounded-lg"
+                    />
+                  </TableCell>
                   <TableCell className="font-medium">{item.name}</TableCell>
                   <TableCell>{item.categoryName}</TableCell>
                   <TableCell className="capitalize">{item.prepStation}</TableCell>
@@ -284,7 +313,7 @@ export default function MenuPage() {
               ))}
               {items.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="text-muted-foreground">
+                  <TableCell colSpan={7} className="text-muted-foreground">
                     No menu items yet.
                   </TableCell>
                 </TableRow>
