@@ -152,6 +152,10 @@ export default function ReservationsPage() {
           <Select
             value={form.tableId || null}
             onValueChange={(v) => setForm({ ...form, tableId: v ?? "" })}
+            items={tables.map((t) => ({
+              value: t.id,
+              label: `${t.name} · ${t.capacity} seats`,
+            }))}
           >
             <SelectTrigger className="w-full">
               <SelectValue placeholder="Any / assign later" />

@@ -288,6 +288,7 @@ export default function StaffPage() {
               onValueChange={(v) => {
                 if (v) setNewStaff((s) => ({ ...s, role: v as Role }))
               }}
+              items={ROLES.map((role) => ({ value: role, label: role }))}
             >
               <SelectTrigger className="w-full">
                 <SelectValue />
@@ -348,6 +349,10 @@ export default function StaffPage() {
                       onValueChange={(v) => {
                         if (v) patchUser(emp.id, { role: v as Role })
                       }}
+                      items={ROLES.map((role) => ({
+                        value: role,
+                        label: role,
+                      }))}
                     >
                       <SelectTrigger className="w-32">
                         <SelectValue />
@@ -434,6 +439,10 @@ export default function StaffPage() {
             <Select
               value={employeeId || null}
               onValueChange={(v) => setEmployeeId(v ?? "")}
+              items={employees.map((emp) => ({
+                value: emp.id,
+                label: `${emp.name} · ${emp.role}`,
+              }))}
             >
               <SelectTrigger className="w-full">
                 <SelectValue placeholder="Select employee" />

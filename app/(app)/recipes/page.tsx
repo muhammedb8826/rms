@@ -161,6 +161,10 @@ export default function RecipesPage() {
                 onValueChange={(v) =>
                   setForm({ ...form, menuItemId: v ?? "" })
                 }
+                items={availableMenuItems.map((m) => ({
+                  value: m.id,
+                  label: m.name,
+                }))}
               >
                 <SelectTrigger className="w-full">
                   <SelectValue placeholder="Select item" />
@@ -192,6 +196,10 @@ export default function RecipesPage() {
                 onValueChange={(v) =>
                   setForm({ ...form, ingredientId: v ?? "" })
                 }
+                items={ingredients.map((i) => ({
+                  value: i.id,
+                  label: `${i.name} (${i.unit})`,
+                }))}
               >
                 <SelectTrigger className="w-full">
                   <SelectValue placeholder="Select ingredient" />

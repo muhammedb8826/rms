@@ -11,6 +11,7 @@ import type {
   CashSession,
   MenuCategory,
   Order,
+  OrderFlowMode,
   OrderType,
   PaymentMethod,
   RestaurantTable,
@@ -79,22 +80,28 @@ function PosPageInner() {
   const [cashSession, setCashSession] = React.useState<CashSession | null>(null)
   const [openingFloat, setOpeningFloat] = React.useState("100")
   const [closingCash, setClosingCash] = React.useState("")
+  const [orderFlowMode, setOrderFlowMode] =
+    React.useState<OrderFlowMode>("standard")
+
+  const waiterFloatMode = orderFlowMode === "waiter_float"
 
   React.useEffect(() => {
     let cancelled = false
     async function load() {
       try {
-        const [cats, floor, session] = await withAuth(async (token) =>
+        const [cats, floor, session, settings] = await withAuth(async (token) =>
           Promise.all([
             api.menu.categories(token),
             api.tables.list(token),
             api.cash.current(token),
+            api.settings.get(token),
           ])
         )
         if (cancelled) return
         setCategories(cats)
         setTables(floor)
         setCashSession(session)
+        setOrderFlowMode(settings.orderFlowMode ?? "standard")
         setActiveCategory(cats[0]?.id ?? null)
       } catch (error) {
         toast.error(error instanceof Error ? error.message : "Failed to load")
@@ -223,6 +230,10 @@ function PosPageInner() {
 
   async function sendToKitchen() {
     if (!order) return
+    if (waiterFloatMode && order.paymentStatus !== "paid") {
+      toast.error("Pay reception first — that approves and fires kitchen")
+      return
+    }
     setBusy(true)
     try {
       const updated = await withAuth((token) =>
@@ -235,6 +246,58 @@ function PosPageInner() {
     } finally {
       setBusy(false)
     }
+  }
+
+  async function markServed() {
+    if (!order) return
+    setBusy(true)
+    try {
+      const updated = await withAuth((token) =>
+        api.orders.updateStatus(token, order.id, "served")
+      )
+      setOrder(updated)
+      toast.success(
+        waiterFloatMode
+          ? "Served — order closed (guest pays waiter offline)"
+          : "Marked served"
+      )
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Update failed")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function printTicket() {
+    if (!order) return
+    const lines = order.items
+      .map(
+        (i) =>
+          `${i.quantity}× ${i.name}  ${money(i.lineTotal)}${
+            i.notes ? ` (${i.notes})` : ""
+          }`
+      )
+      .join("\n")
+    const win = window.open("", "_blank", "width=420,height=640")
+    if (!win) {
+      toast.error("Allow pop-ups to print")
+      return
+    }
+    win.document.write(`<!doctype html><html><head><title>${order.orderNumber}</title>
+      <style>
+        body{font-family:ui-monospace,monospace;padding:16px;color:#061B3B}
+        h1{font-size:16px;margin:0 0 8px}
+        pre{white-space:pre-wrap;font-size:12px}
+      </style></head><body>
+      <h1>${order.orderNumber}</h1>
+      <p>${order.type.replace("_", " ")}${order.table ? ` · ${order.table.name}` : ""}</p>
+      <pre>${lines}</pre>
+      <p><strong>Total ${money(order.total)}</strong></p>
+      <p>Payment: ${order.paymentStatus ?? "unpaid"} · Status: ${order.status}</p>
+      </body></html>`)
+    win.document.close()
+    win.focus()
+    win.print()
   }
 
   async function applyDiscount() {
@@ -311,12 +374,16 @@ function PosPageInner() {
         api.orders.get(token, order.id)
       )
       setOrder(refreshed)
-      toast.success(
-        result.remaining === 0
-          ? "Paid in full — order completed"
-          : `Payment recorded · remaining ${money(result.remaining)}`
-      )
-      if (result.remaining > 0) {
+      if (result.remaining === 0) {
+        toast.success(
+          waiterFloatMode
+            ? "Paid at reception — approved & sent to kitchen"
+            : "Paid in full — order completed"
+        )
+      } else {
+        toast.success(
+          `Payment recorded · remaining ${money(result.remaining)}`
+        )
         setPayAmount(String(result.remaining))
       }
     } catch (error) {
@@ -439,6 +506,12 @@ function PosPageInner() {
                 onValueChange={(v) => {
                   if (v) setOrderType(v as OrderType)
                 }}
+                items={(
+                  ["dine_in", "takeaway", "online", "delivery"] as const
+                ).map((t) => ({
+                  value: t,
+                  label: t.replace("_", " "),
+                }))}
               >
                 <SelectTrigger className="w-full">
                   <SelectValue />
@@ -461,6 +534,10 @@ function PosPageInner() {
                 <Select
                   value={tableId || null}
                   onValueChange={(v) => setTableId(v ?? "")}
+                  items={tables.map((t) => ({
+                    value: t.id,
+                    label: `${t.name} · ${t.status}`,
+                  }))}
                 >
                   <SelectTrigger className="w-full">
                     <SelectValue placeholder="Select table" />
@@ -641,20 +718,71 @@ function PosPageInner() {
               </div>
             ) : null}
 
-            {order.status === "pending" || order.status === "confirmed" ? (
+            {waiterFloatMode ? (
+              <p className="rounded-lg bg-[#FFF3E8] px-3 py-2 text-xs text-[#082B60]">
+                Waiter-float mode: pay at reception to approve, then kitchen
+                runs. Guest pays the waiter offline.
+              </p>
+            ) : null}
+
+            {!waiterFloatMode &&
+            (order.status === "pending" || order.status === "confirmed") ? (
               <Button disabled={busy} onClick={sendToKitchen}>
                 Send to kitchen
               </Button>
             ) : null}
 
-            {order.status !== "completed" && order.status !== "cancelled" ? (
+            {waiterFloatMode &&
+            (order.status === "pending" || order.status === "confirmed") &&
+            order.paymentStatus === "paid" ? (
+              <Button disabled={busy} onClick={sendToKitchen}>
+                Send to kitchen
+              </Button>
+            ) : null}
+
+            {(order.status === "ready" || order.status === "preparing") &&
+            order.paymentStatus === "paid" &&
+            waiterFloatMode ? (
+              <Button disabled={busy} onClick={markServed}>
+                Mark served & close
+              </Button>
+            ) : null}
+
+            {order.status === "ready" && !waiterFloatMode ? (
+              <Button
+                variant="outline"
+                disabled={busy}
+                onClick={markServed}
+              >
+                Mark served
+              </Button>
+            ) : null}
+
+            <Button variant="outline" onClick={printTicket}>
+              Print ticket
+            </Button>
+
+            {order.status !== "completed" &&
+            order.status !== "cancelled" &&
+            order.paymentStatus !== "paid" ? (
               <div className="space-y-2 border-t pt-3">
-                <p className="text-sm font-medium">Checkout</p>
+                <p className="text-sm font-medium">
+                  {waiterFloatMode
+                    ? "Pay reception (waiter float)"
+                    : "Checkout"}
+                </p>
                 <Select
                   value={payMethod}
                   onValueChange={(v) => {
                     if (v) setPayMethod(v as PaymentMethod)
                   }}
+                  items={[
+                    { value: "card", label: "Card" },
+                    ...(canUseCash(user)
+                      ? [{ value: "cash", label: "Cash" }]
+                      : []),
+                    { value: "mobile_wallet", label: "Mobile wallet" },
+                  ]}
                 >
                   <SelectTrigger className="w-full">
                     <SelectValue />
@@ -696,7 +824,7 @@ function PosPageInner() {
                   />
                 ) : null}
                 <Button disabled={busy} onClick={takePayment}>
-                  Take payment
+                  {waiterFloatMode ? "Pay & send to kitchen" : "Take payment"}
                 </Button>
               </div>
             ) : null}

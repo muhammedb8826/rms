@@ -232,6 +232,9 @@ export default function FloorPage() {
                 onValueChange={(v) => {
                   if (v) updateStatus(v as TableStatus)
                 }}
+                items={(
+                  ["available", "occupied", "reserved", "dirty"] as const
+                ).map((s) => ({ value: s, label: s }))}
               >
                 <SelectTrigger className="w-full">
                   <SelectValue />

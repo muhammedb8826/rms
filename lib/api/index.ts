@@ -21,6 +21,7 @@ import type {
   Recipe,
   RecipeCosting,
   Reservation,
+  OrderFlowMode,
   RestaurantSettings,
   RestaurantTable,
   Role,
@@ -29,6 +30,7 @@ import type {
   Supplier,
   TableStatus,
   User,
+  WaiterFloatSession,
 } from "@/lib/api/types"
 
 export const api = {
@@ -267,6 +269,37 @@ export const api = {
       }),
   },
 
+  waiterFloats: {
+    listOpen: (token: string) =>
+      apiRequest<WaiterFloatSession[]>("/waiter-floats/open", { token }),
+    list: (token: string) =>
+      apiRequest<WaiterFloatSession[]>("/waiter-floats", { token }),
+    forWaiter: (token: string, waiterId: string) =>
+      apiRequest<WaiterFloatSession | null>(
+        `/waiter-floats/waiter/${waiterId}`,
+        { token }
+      ),
+    open: (
+      token: string,
+      body: { waiterId: string; openingFloat: number; notes?: string }
+    ) =>
+      apiRequest<WaiterFloatSession>("/waiter-floats/open", {
+        method: "POST",
+        token,
+        body,
+      }),
+    close: (
+      token: string,
+      waiterId: string,
+      body: { closingCash: number; notes?: string }
+    ) =>
+      apiRequest<WaiterFloatSession>(`/waiter-floats/waiter/${waiterId}/close`, {
+        method: "POST",
+        token,
+        body,
+      }),
+  },
+
   settings: {
     get: (token: string) =>
       apiRequest<RestaurantSettings>("/settings", { token }),
@@ -277,6 +310,7 @@ export const api = {
         currency: string
         taxRatePercent: number
         serviceChargePercent: number
+        orderFlowMode: OrderFlowMode
         receiptFooter: string | null
       }>
     ) =>

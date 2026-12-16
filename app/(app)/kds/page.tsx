@@ -110,6 +110,7 @@ export default function KdsPage() {
             onValueChange={(v) => {
               if (v) setStation(v as PrepStation | "all")
             }}
+            items={STATIONS.map((s) => ({ value: s, label: s }))}
           >
             <SelectTrigger className="w-full sm:w-44">
               <SelectValue />

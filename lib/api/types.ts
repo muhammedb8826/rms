@@ -48,6 +48,8 @@ export type OrderInventoryStatus = "pending" | "consumed" | "released"
 
 export type CashSessionStatus = "open" | "closed"
 
+export type OrderFlowMode = "standard" | "waiter_float"
+
 export type ReservationStatus =
   | "booked"
   | "seated"
@@ -182,9 +184,29 @@ export interface RestaurantSettings {
   currency: string
   taxRatePercent: string | number
   serviceChargePercent: string | number
+  orderFlowMode: OrderFlowMode
   receiptFooter: string | null
   createdAt: string
   updatedAt: string
+}
+
+export interface WaiterFloatSession {
+  id: string
+  status: CashSessionStatus
+  waiterId: string
+  openedById: string
+  closedById: string | null
+  openingFloat: string | number
+  salesPaidToHouse: string | number
+  closingCash: string | number | null
+  expectedCash: string | number | null
+  variance: string | number | null
+  notes: string | null
+  openedAt: string
+  closedAt: string | null
+  waiter?: User
+  openedBy?: User
+  closedBy?: User | null
 }
 
 export interface Supplier {

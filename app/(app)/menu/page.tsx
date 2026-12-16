@@ -215,6 +215,7 @@ export default function MenuPage() {
               onValueChange={(v) =>
                 setForm({ ...form, categoryId: v ?? "" })
               }
+              items={categories.map((c) => ({ value: c.id, label: c.name }))}
             >
               <SelectTrigger className="w-full">
                 <SelectValue placeholder="Select category" />
@@ -238,6 +239,7 @@ export default function MenuPage() {
                   prepStation: (v as PrepStation) ?? "general",
                 })
               }
+              items={STATIONS.map((s) => ({ value: s, label: s }))}
             >
               <SelectTrigger className="w-full">
                 <SelectValue />
