@@ -9,15 +9,16 @@ import { api } from "@/lib/api"
 import type { DashboardAnalytics } from "@/lib/api/types"
 import { money, percent } from "@/lib/format"
 import { canViewDashboard } from "@/lib/permissions"
+import { LayoutDashboardIcon } from "lucide-react"
 import { MenuItemImage } from "@/components/menu-item-image"
-import { Badge } from "@/components/ui/badge"
 import {
-  Card,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
+  EmptyState,
+  ListShell,
+  Metric,
+  PageFrame,
+  PageHeader,
+} from "@/components/page"
+import { Badge } from "@/components/ui/badge"
 import {
   Table,
   TableBody,
@@ -65,28 +66,45 @@ export default function DashboardPage() {
 
   if (loading) {
     return (
-      <div className="flex flex-1 items-center justify-center p-8 text-sm text-muted-foreground">
-        Loading dashboard…
-      </div>
+      <PageFrame>
+        <div className="flex flex-1 items-center justify-center py-16 text-sm text-muted-foreground">
+          Loading dashboard…
+        </div>
+      </PageFrame>
     )
   }
 
   if (forbidden || !data) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center">
-        <p className="font-medium">Analytics restricted</p>
-        <p className="max-w-sm text-sm text-muted-foreground">
-          Your role needs manager access with{" "}
-          <code className="text-xs">canViewSensitiveReports</code> to view this
-          dashboard.
-        </p>
-      </div>
+      <PageFrame>
+        <PageHeader
+          eyebrow="Insights"
+          eyebrowIcon={
+            <LayoutDashboardIcon className="size-3.5 text-[#FF7900]" />
+          }
+          title="Dashboard"
+          description="Sales and kitchen performance for managers."
+        />
+        <EmptyState
+          title="Analytics restricted"
+          description="Your account needs reports.sensitive permission to view this dashboard."
+        />
+      </PageFrame>
     )
   }
 
   return (
-    <div className="flex flex-col gap-5 py-4 sm:gap-6 md:py-6">
-      <div className="grid grid-cols-1 gap-3 px-3 sm:grid-cols-2 sm:px-4 lg:grid-cols-4 lg:px-6">
+    <PageFrame>
+      <PageHeader
+        eyebrow="Insights"
+        eyebrowIcon={
+          <LayoutDashboardIcon className="size-3.5 text-[#FF7900]" />
+        }
+        title="Dashboard"
+        description="Revenue, tickets, and what sold today."
+      />
+
+      <div className="q-fade-in grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Metric
           label="Revenue"
           value={money(data.dailyRevenue)}
@@ -103,7 +121,7 @@ export default function DashboardPage() {
           label="Food cost"
           value={money(data.estimatedFoodCost)}
           hint="Estimated from recipes"
-          tone="blue"
+          tone="soft"
         />
         <Metric
           label="Profit"
@@ -113,15 +131,12 @@ export default function DashboardPage() {
         />
       </div>
 
-      <div className="grid gap-4 px-3 sm:gap-6 sm:px-4 lg:grid-cols-2 lg:px-6">
-        <div className="q-surface q-interactive space-y-3 overflow-hidden p-1">
-          <h2 className="font-heading px-3 pt-3 text-sm font-semibold">
-            Peak hours
-          </h2>
+      <div className="grid gap-5 lg:grid-cols-2">
+        <ListShell title="Peak hours" subtitle="Orders by hour">
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>
-                <TableRow>
+                <TableRow className="hover:bg-transparent">
                   <TableHead>Hour</TableHead>
                   <TableHead>Orders</TableHead>
                   <TableHead className="text-right">Revenue</TableHead>
@@ -129,7 +144,7 @@ export default function DashboardPage() {
               </TableHeader>
               <TableBody>
                 {data.peakHours.map((row) => (
-                  <TableRow key={row.hour} className="hover:bg-[#EFF5FC]/70">
+                  <TableRow key={row.hour} className="hover:bg-muted/40">
                     <TableCell>
                       {String(row.hour).padStart(2, "0")}:00
                     </TableCell>
@@ -141,7 +156,10 @@ export default function DashboardPage() {
                 ))}
                 {data.peakHours.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={3} className="text-muted-foreground">
+                    <TableCell
+                      colSpan={3}
+                      className="py-8 text-center text-muted-foreground"
+                    >
                       No peak-hour data yet
                     </TableCell>
                   </TableRow>
@@ -149,16 +167,13 @@ export default function DashboardPage() {
               </TableBody>
             </Table>
           </div>
-        </div>
+        </ListShell>
 
-        <div className="q-surface q-interactive space-y-3 overflow-hidden p-1">
-          <h2 className="font-heading px-3 pt-3 text-sm font-semibold">
-            Top menu items
-          </h2>
+        <ListShell title="Top menu items" subtitle="Best sellers">
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>
-                <TableRow>
+                <TableRow className="hover:bg-transparent">
                   <TableHead>Item</TableHead>
                   <TableHead>Qty</TableHead>
                   <TableHead className="text-right">Revenue</TableHead>
@@ -166,7 +181,7 @@ export default function DashboardPage() {
               </TableHeader>
               <TableBody>
                 {data.topMenuItems.map((row) => (
-                  <TableRow key={row.name} className="hover:bg-[#FFF3E8]/70">
+                  <TableRow key={row.name} className="hover:bg-muted/40">
                     <TableCell>
                       <div className="flex items-center gap-2.5">
                         <MenuItemImage
@@ -180,7 +195,7 @@ export default function DashboardPage() {
                     <TableCell>
                       <Badge
                         variant="outline"
-                        className="border-[#FF7900]/30 bg-[#FFF3E8] text-[#082B60]"
+                        className="border-[#FF7900]/30 bg-[#FFF3E8] text-[#082B60] dark:bg-[#2a1a0d]"
                       >
                         {row.quantity}
                       </Badge>
@@ -192,7 +207,10 @@ export default function DashboardPage() {
                 ))}
                 {data.topMenuItems.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={3} className="text-muted-foreground">
+                    <TableCell
+                      colSpan={3}
+                      className="py-8 text-center text-muted-foreground"
+                    >
                       No sales yet
                     </TableCell>
                   </TableRow>
@@ -200,47 +218,8 @@ export default function DashboardPage() {
               </TableBody>
             </Table>
           </div>
-        </div>
+        </ListShell>
       </div>
-    </div>
-  )
-}
-
-function Metric({
-  label,
-  value,
-  hint,
-  tone,
-}: {
-  label: string
-  value: string
-  hint: string
-  tone: "navy" | "orange" | "blue" | "soft"
-}) {
-  const toneClass =
-    tone === "navy"
-      ? "border-l-[#082B60]"
-      : tone === "orange"
-        ? "border-l-[#FF7900]"
-        : tone === "blue"
-          ? "border-l-[#3b82f6]"
-          : "border-l-[#EFF5FC]"
-
-  return (
-    <Card
-      className={`q-interactive border-l-4 shadow-sm ${toneClass}`}
-    >
-      <CardHeader className="gap-1">
-        <CardDescription className="text-xs uppercase tracking-[0.12em]">
-          {label}
-        </CardDescription>
-        <CardTitle className="font-heading text-2xl font-semibold tabular-nums sm:text-3xl">
-          {value}
-        </CardTitle>
-      </CardHeader>
-      <CardFooter className="text-xs text-muted-foreground sm:text-sm">
-        {hint}
-      </CardFooter>
-    </Card>
+    </PageFrame>
   )
 }

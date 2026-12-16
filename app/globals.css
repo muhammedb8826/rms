@@ -99,6 +99,8 @@
 }
 
 .dark {
+  --workspace: #0b1425;
+  --brand-soft: #2a1a0d;
   --background: #0b1425;
   --foreground: #eff5fc;
   --card: #122038;

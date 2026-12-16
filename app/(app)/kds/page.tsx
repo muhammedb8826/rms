@@ -8,7 +8,14 @@ import { useApi } from "@/hooks/use-api"
 import { api } from "@/lib/api"
 import { getApiBaseUrl } from "@/lib/api/client"
 import type { KdsTicket, OrderItemStatus, PrepStation } from "@/lib/api/types"
+import { ChefHatIcon } from "lucide-react"
 import { formatElapsed } from "@/lib/format"
+import {
+  EmptyState,
+  PageFrame,
+  PageHeader,
+  PageToolbar,
+} from "@/components/page"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -101,13 +108,19 @@ export default function KdsPage() {
   }
 
   return (
-    <div className="flex flex-1 flex-col gap-4 p-3 sm:p-4 lg:p-6">
-      <div className="q-surface flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-1 flex-wrap items-center gap-2">
-          <span className="text-sm font-medium text-[#082B60]">Station</span>
+    <PageFrame className="gap-4">
+      <PageHeader
+        eyebrow="Kitchen display"
+        eyebrowIcon={<ChefHatIcon className="size-3.5 text-[#FF7900]" />}
+        title="KDS"
+        description="Bump tickets by station as food moves from prep to ready."
+      />
+
+      <PageToolbar
+        filters={
           <Select
             value={station}
-            onValueChange={(v) => {
+            onValueChange={(v: string | null) => {
               if (v) setStation(v as PrepStation | "all")
             }}
             items={STATIONS.map((s) => ({ value: s, label: s }))}
@@ -123,28 +136,33 @@ export default function KdsPage() {
               ))}
             </SelectContent>
           </Select>
-        </div>
-        <Badge
-          variant="outline"
-          className={
-            connected
-              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-800"
-              : "border-[#FF7900]/40 bg-[#FFF3E8] text-[#082B60]"
-          }
-        >
-          <span
-            className={`mr-1.5 inline-block size-1.5 rounded-full ${
-              connected ? "animate-pulse bg-emerald-500" : "bg-[#FF7900]"
-            }`}
-          />
-          {connected ? "Live · WebSocket" : "Polling"}
-        </Badge>
-      </div>
+        }
+        status={
+          <Badge
+            variant="outline"
+            className={
+              connected
+                ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-800"
+                : "border-[#FF7900]/40 bg-[#FFF3E8] text-[#082B60] dark:bg-[#2a1a0d]"
+            }
+          >
+            <span
+              className={`mr-1.5 inline-block size-1.5 rounded-full ${
+                connected ? "animate-pulse bg-emerald-500" : "bg-[#FF7900]"
+              }`}
+            />
+            {connected ? "Live · WebSocket" : "Polling"}
+          </Badge>
+        }
+      />
 
       {tickets.length === 0 ? (
-        <div className="flex flex-1 items-center justify-center rounded-2xl border border-dashed border-[#082B60]/20 bg-card text-sm text-muted-foreground">
-          No active kitchen tickets
-        </div>
+        <EmptyState
+          icon={<ChefHatIcon className="size-5" />}
+          title="No active kitchen tickets"
+          description="New orders appear here as soon as they hit the kitchen."
+          className="flex-1"
+        />
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3 2xl:grid-cols-4">
           {tickets.map((ticket) => (
@@ -213,6 +231,6 @@ export default function KdsPage() {
           ))}
         </div>
       )}
-    </div>
+    </PageFrame>
   )
 }

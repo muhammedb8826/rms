@@ -13,13 +13,13 @@ import {
   SquareMenuIcon,
   UsersIcon,
   UtensilsCrossedIcon,
-  LogOutIcon,
   ContactIcon,
   NotebookPenIcon,
 } from "lucide-react"
 
 import { useRequireAuth } from "@/components/auth-provider"
 import { NavUser } from "@/components/nav-user"
+import { ThemeToggle } from "@/components/theme-toggle"
 import {
   Sidebar,
   SidebarContent,
@@ -260,25 +260,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           ))}
         </SidebarContent>
         <SidebarFooter className="border-t border-sidebar-border/80">
-          <SidebarMenu>
-            <SidebarMenuItem>
-              <SidebarMenuButton
-                className="text-sidebar-foreground/80 hover:text-white"
-                onClick={() => {
-                  logout()
-                  router.replace("/login")
-                }}
-              >
-                <LogOutIcon />
-                <span>Log out</span>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          </SidebarMenu>
           <NavUser
             user={{
               name: user.name,
               email: `${user.role} · ${user.email}`,
               avatar: "",
+            }}
+            onLogout={() => {
+              logout()
+              router.replace("/login")
             }}
           />
         </SidebarFooter>
@@ -292,13 +282,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               className="mx-1 hidden h-4 data-vertical:self-auto sm:block"
             />
             <div className="min-w-0 flex-1">
-              <h1 className="font-heading truncate text-base font-semibold tracking-tight text-[#061B3B]">
+              <h1 className="font-heading truncate text-base font-semibold tracking-tight text-foreground">
                 {TITLES[pathname] ?? "Qenenia RMS"}
               </h1>
             </div>
+            <ThemeToggle />
             <Badge
               variant="outline"
-              className="hidden capitalize border-[#082B60]/20 bg-[#EFF5FC] text-[#082B60] sm:inline-flex"
+              className="hidden capitalize border-border bg-muted text-foreground sm:inline-flex"
             >
               {user.role}
             </Badge>

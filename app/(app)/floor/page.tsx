@@ -9,7 +9,9 @@ import { useAuth } from "@/components/auth-provider"
 import { useApi } from "@/hooks/use-api"
 import { api } from "@/lib/api"
 import type { RestaurantTable, TableStatus } from "@/lib/api/types"
+import { SquareMenuIcon } from "lucide-react"
 import { hasRole, MANAGEMENT_ROLES } from "@/lib/permissions"
+import { PageFrame, PageHeader } from "@/components/page"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
@@ -151,8 +153,15 @@ export default function FloorPage() {
   const maxY = Math.max(320, ...tables.map((t) => t.floorY + t.floorHeight + 40))
 
   return (
-    <div className="flex flex-1 flex-col gap-4 p-4 lg:flex-row lg:p-6">
-      <div className="min-h-[420px] flex-1 overflow-auto rounded-xl border bg-muted/30">
+    <PageFrame>
+      <PageHeader
+        eyebrow="Dining room"
+        eyebrowIcon={<SquareMenuIcon className="size-3.5 text-[#FF7900]" />}
+        title="Floor"
+        description="Seat guests, update table status, and jump into POS."
+      />
+      <div className="flex flex-1 flex-col gap-4 lg:flex-row">
+      <div className="q-surface min-h-[420px] flex-1 overflow-auto bg-muted/30">
         {loading ? (
           <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
             Loading floor plan…
@@ -197,7 +206,7 @@ export default function FloorPage() {
         )}
       </div>
 
-      <aside className="w-full shrink-0 space-y-4 rounded-xl border p-4 lg:w-80">
+      <aside className="q-surface w-full shrink-0 space-y-4 p-4 lg:w-80">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-sm font-medium">Table details</h2>
           {canEdit ? (
@@ -229,7 +238,7 @@ export default function FloorPage() {
               </p>
               <Select
                 value={selected.status}
-                onValueChange={(v) => {
+                onValueChange={(v: string | null) => {
                   if (v) updateStatus(v as TableStatus)
                 }}
                 items={(
@@ -316,10 +325,11 @@ export default function FloorPage() {
 
         <div className="border-t pt-4 text-xs text-muted-foreground">
           <Link href="/pos" className="underline-offset-2 hover:underline">
-            go to POS
+            Go to POS
           </Link>
         </div>
       </aside>
-    </div>
+      </div>
+    </PageFrame>
   )
 }

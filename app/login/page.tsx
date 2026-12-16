@@ -6,6 +6,7 @@ import { toast } from "sonner"
 import { EyeIcon, EyeOffIcon, UtensilsCrossedIcon } from "lucide-react"
 
 import { useAuth } from "@/components/auth-provider"
+import { ThemeToggle } from "@/components/theme-toggle"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -42,10 +43,10 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="relative flex min-h-full flex-1 overflow-hidden">
+    <div className="relative flex min-h-full flex-1 overflow-hidden bg-background">
       <div
         aria-hidden
-        className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,_#EFF5FC_0%,_#F4F7FB_45%,_#FFF3E8_100%)]"
+        className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,_var(--light-blue)_0%,_var(--workspace)_45%,_var(--brand-soft)_100%)] dark:bg-[radial-gradient(ellipse_at_top_left,_#152744_0%,_#0b1425_50%,_#2a1a0d_100%)]"
       />
       <div
         aria-hidden
@@ -56,17 +57,21 @@ export default function LoginPage() {
         className="absolute -bottom-28 -left-20 size-80 rounded-full bg-[#082B60]/15 blur-3xl"
       />
 
+      <div className="absolute top-4 right-4 z-20 sm:top-6 sm:right-6">
+        <ThemeToggle />
+      </div>
+
       <div className="relative z-10 mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center gap-8 px-4 py-10 sm:px-6 lg:flex-row lg:items-center lg:gap-16 lg:px-10">
         <section className="q-slide-up max-w-xl space-y-4 text-center lg:text-left">
-          <div className="inline-flex items-center gap-2 rounded-full border border-[#082B60]/15 bg-white/70 px-3 py-1 text-xs font-medium text-[#082B60] backdrop-blur">
+          <div className="inline-flex items-center gap-2 rounded-full border border-border bg-card/70 px-3 py-1 text-xs font-medium text-foreground backdrop-blur">
             <span className="size-1.5 rounded-full bg-[#FF7900]" />
             Qenenia Restaurant Management
           </div>
-          <h1 className="font-heading text-3xl font-semibold tracking-tight text-[#061B3B] sm:text-4xl lg:text-5xl">
+          <h1 className="font-heading text-3xl font-semibold tracking-tight text-foreground sm:text-4xl lg:text-5xl">
             Qenenia{" "}
             <span className="text-[#FF7900]">RMS</span>
           </h1>
-          <p className="mx-auto max-w-md text-sm leading-relaxed text-[#4a5d7a] sm:text-base lg:mx-0">
+          <p className="mx-auto max-w-md text-sm leading-relaxed text-muted-foreground sm:text-base lg:mx-0">
             Run floor, POS, kitchen, inventory, and staff from one branded
             workspace — built for speed on tablet and desktop.
           </p>
