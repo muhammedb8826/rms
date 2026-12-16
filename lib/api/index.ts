@@ -24,7 +24,9 @@ import type {
   OrderFlowMode,
   RestaurantSettings,
   RestaurantTable,
+  PermissionDefinition,
   Role,
+  RolePermissions,
   Shift,
   StockMovement,
   Supplier,
@@ -41,6 +43,19 @@ export const api = {
 
   login: (body: { email: string; password: string }) =>
     apiRequest<AuthResponse>("/auth/login", { method: "POST", body }),
+
+  permissions: {
+    catalog: (token: string) =>
+      apiRequest<PermissionDefinition[]>("/permissions", { token }),
+    roles: (token: string) =>
+      apiRequest<RolePermissions[]>("/roles", { token }),
+    updateRole: (token: string, role: Role, permissionCodes: string[]) =>
+      apiRequest<RolePermissions>(`/roles/${role}/permissions`, {
+        method: "PATCH",
+        token,
+        body: { permissionCodes },
+      }),
+  },
 
   users: {
     list: (token: string) =>
@@ -63,6 +78,7 @@ export const api = {
       id: string,
       body: Partial<{
         role: Role
+        permissionCodes: string[]
         canAccessCashDrawer: boolean
         canVoidOrders: boolean
         canViewSensitiveReports: boolean

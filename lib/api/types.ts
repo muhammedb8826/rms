@@ -57,11 +57,26 @@ export type ReservationStatus =
   | "no_show"
   | "completed"
 
+export interface PermissionDefinition {
+  id: string
+  code: string
+  name: string
+  module: string
+  description: string | null
+}
+
+export interface RolePermissions {
+  role: Role
+  label: string
+  permissions: string[]
+}
+
 export interface AuthUser {
   id: string
   name: string
   email: string
   role: Role
+  permissions?: string[]
   canAccessCashDrawer: boolean
   canVoidOrders: boolean
   canViewSensitiveReports: boolean
