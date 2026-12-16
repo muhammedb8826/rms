@@ -14,6 +14,8 @@ import {
   PageFrame,
   PageHeader,
   PageToolbar,
+  ViewModeToggle,
+  useViewMode,
 } from "@/components/page"
 import { Button } from "@/components/ui/button"
 import {
@@ -48,6 +50,7 @@ export default function CustomersPage() {
     notes: "",
   })
   const [busy, setBusy] = React.useState(false)
+  const [viewMode, setViewMode] = useViewMode("rms.customers.view", "table")
 
   const load = React.useCallback(async () => {
     setLoading(true)
@@ -123,6 +126,7 @@ export default function CustomersPage() {
           onChange: setSearch,
           placeholder: "Search name, phone, or email",
         }}
+        actions={<ViewModeToggle value={viewMode} onChange={setViewMode} />}
       />
 
       <ListShell
@@ -152,6 +156,28 @@ export default function CustomersPage() {
                 </Button>
               }
             />
+          </div>
+        ) : viewMode === "grid" ? (
+          <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3">
+            {customers.map((c) => (
+              <article
+                key={c.id}
+                className="q-interactive rounded-xl border border-border bg-card p-4"
+              >
+                <p className="font-semibold text-foreground">{c.name}</p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {c.phone ?? "No phone"}
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  {c.email ?? "No email"}
+                </p>
+                {c.notes ? (
+                  <p className="mt-2 line-clamp-2 text-xs text-muted-foreground">
+                    {c.notes}
+                  </p>
+                ) : null}
+              </article>
+            ))}
           </div>
         ) : (
           <div className="overflow-x-auto">

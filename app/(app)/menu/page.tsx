@@ -17,6 +17,8 @@ import {
   PageFrame,
   PageHeader,
   PageToolbar,
+  ViewModeToggle,
+  useViewMode,
 } from "@/components/page"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -73,6 +75,9 @@ export default function MenuPage() {
     prepTimeMinutes: "10",
   })
   const [busy, setBusy] = React.useState(false)
+  const [viewMode, setViewMode] = useViewMode("rms.menu.view", "table")
+  const [stationFilter, setStationFilter] = React.useState("all")
+  const [availabilityFilter, setAvailabilityFilter] = React.useState("all")
 
   const load = React.useCallback(async () => {
     setLoading(true)
@@ -103,6 +108,11 @@ export default function MenuPage() {
       if (categoryFilter !== "all" && item.categoryId !== categoryFilter) {
         return false
       }
+      if (stationFilter !== "all" && item.prepStation !== stationFilter) {
+        return false
+      }
+      if (availabilityFilter === "available" && !item.isAvailable) return false
+      if (availabilityFilter === "86" && item.isAvailable) return false
       if (!q) return true
       return (
         item.name.toLowerCase().includes(q) ||
@@ -110,7 +120,7 @@ export default function MenuPage() {
         item.prepStation.toLowerCase().includes(q)
       )
     })
-  }, [categories, search, categoryFilter])
+  }, [categories, search, categoryFilter, stationFilter, availabilityFilter])
 
   const availableCount = items.filter((i) => i.isAvailable).length
 
@@ -252,27 +262,74 @@ export default function MenuPage() {
           placeholder: "Search items or stations",
         }}
         filters={
-          <Select
-            value={categoryFilter}
-            onValueChange={(v: string | null) => setCategoryFilter(v ?? "all")}
-            items={[
-              { value: "all", label: "All categories" },
-              ...categories.map((c) => ({ value: c.id, label: c.name })),
-            ]}
-          >
-            <SelectTrigger className="w-[180px]">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All categories</SelectItem>
-              {categories.map((c) => (
-                <SelectItem key={c.id} value={c.id}>
-                  {c.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <>
+            <Select
+              value={categoryFilter}
+              onValueChange={(v: string | null) =>
+                setCategoryFilter(v ?? "all")
+              }
+              items={[
+                { value: "all", label: "All categories" },
+                ...categories.map((c) => ({ value: c.id, label: c.name })),
+              ]}
+            >
+              <SelectTrigger className="w-[160px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All categories</SelectItem>
+                {categories.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    {c.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select
+              value={stationFilter}
+              onValueChange={(v: string | null) =>
+                setStationFilter(v ?? "all")
+              }
+              items={[
+                { value: "all", label: "All stations" },
+                ...STATIONS.map((s) => ({ value: s, label: s })),
+              ]}
+            >
+              <SelectTrigger className="w-[140px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All stations</SelectItem>
+                {STATIONS.map((s) => (
+                  <SelectItem key={s} value={s}>
+                    {s}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select
+              value={availabilityFilter}
+              onValueChange={(v: string | null) =>
+                setAvailabilityFilter(v ?? "all")
+              }
+              items={[
+                { value: "all", label: "All status" },
+                { value: "available", label: "Available" },
+                { value: "86", label: "86'd" },
+              ]}
+            >
+              <SelectTrigger className="w-[130px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All status</SelectItem>
+                <SelectItem value="available">Available</SelectItem>
+                <SelectItem value="86">86&apos;d</SelectItem>
+              </SelectContent>
+            </Select>
+          </>
         }
+        actions={<ViewModeToggle value={viewMode} onChange={setViewMode} />}
       />
 
       <ListShell
@@ -302,6 +359,56 @@ export default function MenuPage() {
                 </Button>
               }
             />
+          </div>
+        ) : viewMode === "grid" ? (
+          <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3">
+            {items.map((item) => (
+              <article
+                key={item.id}
+                className="q-interactive overflow-hidden rounded-xl border border-border bg-card"
+              >
+                <MenuItemImage
+                  src={item.imageUrl}
+                  alt={item.name}
+                  className="aspect-[4/3] w-full"
+                />
+                <div className="space-y-2 p-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="font-semibold">{item.name}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {item.categoryName} · {item.prepStation}
+                      </p>
+                    </div>
+                    <Badge
+                      variant={item.isAvailable ? "outline" : "secondary"}
+                    >
+                      {item.isAvailable ? "available" : "86'd"}
+                    </Badge>
+                  </div>
+                  <p className="font-heading text-lg font-semibold text-[#FF7900]">
+                    {money(item.price)}
+                  </p>
+                  <div className="flex gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="flex-1"
+                      onClick={() => toggleAvailability(item)}
+                    >
+                      {item.isAvailable ? "86" : "Available"}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => deleteItem(item.id)}
+                    >
+                      Delete
+                    </Button>
+                  </div>
+                </div>
+              </article>
+            ))}
           </div>
         ) : (
           <div className="overflow-x-auto">

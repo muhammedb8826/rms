@@ -230,7 +230,7 @@ export default function SettingsPage() {
 
       <Tabs
         value={tab}
-        onValueChange={(v) => {
+        onValueChange={(v: string | null) => {
           if (v) setTab(v)
         }}
         className="q-fade-in relative gap-4"
@@ -387,7 +387,7 @@ export default function SettingsPage() {
                 <Field label="Waiter">
                   <Select
                     value={floatForm.waiterId || null}
-                    onValueChange={(v) =>
+                    onValueChange={(v: string | null) =>
                       setFloatForm((f) => ({ ...f, waiterId: v ?? "" }))
                     }
                     items={staff.map((u) => ({ value: u.id, label: u.name }))}
@@ -491,7 +491,7 @@ export default function SettingsPage() {
                   <Field label="Paper width">
                     <Select
                       value={paperWidth}
-                      onValueChange={(v) =>
+                      onValueChange={(v: string | null) =>
                         patch("printPaperWidthMm", Number(v ?? 80))
                       }
                       items={[

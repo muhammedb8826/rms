@@ -15,6 +15,8 @@ import {
   PageFrame,
   PageHeader,
   PageToolbar,
+  ViewModeToggle,
+  useViewMode,
 } from "@/components/page"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -60,6 +62,7 @@ export default function ReservationsPage() {
     notes: "",
   })
   const [busy, setBusy] = React.useState(false)
+  const [viewMode, setViewMode] = useViewMode("rms.reservations.view", "table")
 
   const load = React.useCallback(async () => {
     setLoading(true)
@@ -222,6 +225,7 @@ export default function ReservationsPage() {
             </SelectContent>
           </Select>
         }
+        actions={<ViewModeToggle value={viewMode} onChange={setViewMode} />}
       />
 
       <ListShell
@@ -249,6 +253,52 @@ export default function ReservationsPage() {
                 </Button>
               }
             />
+          </div>
+        ) : viewMode === "grid" ? (
+          <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3">
+            {filtered.map((r) => (
+              <article
+                key={r.id}
+                className="q-interactive space-y-3 rounded-xl border border-border bg-card p-4"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="font-semibold">{r.guestName}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {r.guestPhone ?? "No phone"}
+                    </p>
+                  </div>
+                  <Badge variant="outline" className="capitalize">
+                    {r.status.replace("_", " ")}
+                  </Badge>
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  {new Date(r.reservedAt).toLocaleString()}
+                </p>
+                <p className="text-sm">
+                  Party {r.partySize}
+                  {r.table?.name ? ` · ${r.table.name}` : ""}
+                </p>
+                {r.status === "booked" ? (
+                  <div className="flex gap-2">
+                    <Button
+                      size="sm"
+                      className="flex-1 bg-[#082B60] text-white hover:bg-[#061B3B]"
+                      onClick={() => seat(r.id)}
+                    >
+                      Seat
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => cancel(r.id)}
+                    >
+                      Cancel
+                    </Button>
+                  </div>
+                ) : null}
+              </article>
+            ))}
           </div>
         ) : (
           <div className="overflow-x-auto">

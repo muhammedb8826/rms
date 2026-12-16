@@ -16,6 +16,8 @@ import {
   PageFrame,
   PageHeader,
   PageToolbar,
+  ViewModeToggle,
+  useViewMode,
 } from "@/components/page"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -55,6 +57,8 @@ export default function InventoryPage() {
     supplierName: "",
   })
   const [busy, setBusy] = React.useState(false)
+  const [viewMode, setViewMode] = useViewMode("rms.inventory.view", "table")
+  const [stockFilter, setStockFilter] = React.useState("all")
 
   const load = React.useCallback(async () => {
     setLoading(true)
@@ -82,13 +86,17 @@ export default function InventoryPage() {
 
   const filtered = React.useMemo(() => {
     const q = search.trim().toLowerCase()
-    if (!q) return ingredients
-    return ingredients.filter(
-      (item) =>
+    const lowIds = new Set(lowStock.map((i) => i.id))
+    return ingredients.filter((item) => {
+      if (stockFilter === "low" && !lowIds.has(item.id)) return false
+      if (stockFilter === "ok" && lowIds.has(item.id)) return false
+      if (!q) return true
+      return (
         item.name.toLowerCase().includes(q) ||
         (item.supplierName ?? "").toLowerCase().includes(q)
-    )
-  }, [ingredients, search])
+      )
+    })
+  }, [ingredients, search, stockFilter, lowStock])
 
   async function createIngredient(e: React.FormEvent) {
     e.preventDefault()
@@ -265,6 +273,18 @@ export default function InventoryPage() {
           onChange: setSearch,
           placeholder: "Search ingredients or suppliers",
         }}
+        filters={
+          <select
+            className="h-8 rounded-lg border border-input bg-transparent px-2 text-sm"
+            value={stockFilter}
+            onChange={(e) => setStockFilter(e.target.value)}
+          >
+            <option value="all">All stock</option>
+            <option value="low">Low stock</option>
+            <option value="ok">Healthy</option>
+          </select>
+        }
+        actions={<ViewModeToggle value={viewMode} onChange={setViewMode} />}
       />
 
       <ListShell
@@ -290,6 +310,39 @@ export default function InventoryPage() {
                 </Button>
               }
             />
+          </div>
+        ) : viewMode === "grid" ? (
+          <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3">
+            {filtered.map((item) => (
+              <article
+                key={item.id}
+                className="q-interactive space-y-2 rounded-xl border border-border bg-card p-4"
+              >
+                <p className="font-semibold">{item.name}</p>
+                <p className="text-sm text-muted-foreground">
+                  {num(item.quantityOnHand)} {item.unit} · {money(item.unitCost)}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {item.supplierName || "No supplier"}
+                </p>
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => adjust(item.id, -1)}
+                  >
+                    −1
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => adjust(item.id, 1)}
+                  >
+                    +1
+                  </Button>
+                </div>
+              </article>
+            ))}
           </div>
         ) : (
           <div className="overflow-x-auto">

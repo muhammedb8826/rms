@@ -6,7 +6,7 @@ import { Select as SelectPrimitive } from "@base-ui/react/select"
 import { cn } from "@/lib/utils"
 import { ChevronDownIcon, CheckIcon, ChevronUpIcon } from "lucide-react"
 
-type SelectRootProps = SelectPrimitive.Root.Props
+type SelectRootProps = SelectPrimitive.Root.Props<string, false>
 
 /**
  * Base UI Select.Value shows the raw `value` unless `items` is provided.

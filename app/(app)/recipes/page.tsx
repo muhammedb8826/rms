@@ -21,6 +21,8 @@ import {
   PageFrame,
   PageHeader,
   PageToolbar,
+  ViewModeToggle,
+  useViewMode,
 } from "@/components/page"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -69,6 +71,7 @@ export default function RecipesPage() {
     { ingredientId: string; name: string; quantity: number }[]
   >([])
   const [busy, setBusy] = React.useState(false)
+  const [viewMode, setViewMode] = useViewMode("rms.recipes.view", "table")
 
   const load = React.useCallback(async () => {
     setLoading(true)
@@ -205,6 +208,7 @@ export default function RecipesPage() {
               onChange: setSearch,
               placeholder: "Search by menu item",
             }}
+            actions={<ViewModeToggle value={viewMode} onChange={setViewMode} />}
           />
 
           <ListShell
@@ -230,6 +234,42 @@ export default function RecipesPage() {
                     </Button>
                   }
                 />
+              </div>
+            ) : viewMode === "grid" ? (
+              <div className="grid gap-3 p-4 sm:grid-cols-2">
+                {filtered.map((recipe) => (
+                  <article
+                    key={recipe.id}
+                    className="q-interactive space-y-3 rounded-xl border border-border bg-card p-4"
+                  >
+                    <div className="flex items-center gap-3">
+                      <MenuItemImage
+                        src={recipe.menuItem?.imageUrl}
+                        alt={recipe.menuItem?.name ?? "Item"}
+                        className="size-12 rounded-lg"
+                      />
+                      <div>
+                        <p className="font-semibold">
+                          {recipe.menuItem?.name ?? recipe.menuItemId}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {recipe.ingredients.length} ingredients · yield{" "}
+                          {num(recipe.portionYield)}
+                        </p>
+                      </div>
+                    </div>
+                    <Button
+                      size="sm"
+                      className="w-full"
+                      variant={
+                        selectedId === recipe.id ? "default" : "outline"
+                      }
+                      onClick={() => showCosting(recipe.id)}
+                    >
+                      View cost
+                    </Button>
+                  </article>
+                ))}
               </div>
             ) : (
               <div className="overflow-x-auto">

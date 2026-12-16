@@ -388,7 +388,7 @@ export default function StaffPage() {
 
       <Tabs
         value={tab}
-        onValueChange={(v) => {
+        onValueChange={(v: string | null) => {
           if (v) setTab(v)
         }}
         className="q-fade-in relative gap-4"
@@ -487,7 +487,7 @@ export default function StaffPage() {
                     <Field label="Role">
                       <Select
                         value={newStaff.role}
-                        onValueChange={(v) => {
+                        onValueChange={(v: string | null) => {
                           if (v)
                             setNewStaff((s) => ({ ...s, role: v as Role }))
                         }}
@@ -581,7 +581,7 @@ export default function StaffPage() {
                     <Field label="Role">
                       <Select
                         value={emp.role}
-                        onValueChange={(v) => {
+                        onValueChange={(v: string | null) => {
                           if (v) patchUser(emp.id, { role: v as Role })
                         }}
                         items={ROLES.map((role) => ({
@@ -709,7 +709,7 @@ export default function StaffPage() {
               <Field label="Employee" className="lg:col-span-2">
                 <Select
                   value={employeeId || null}
-                  onValueChange={(v) => setEmployeeId(v ?? "")}
+                  onValueChange={(v: string | null) => setEmployeeId(v ?? "")}
                   items={employees.map((emp) => ({
                     value: emp.id,
                     label: `${emp.name} · ${ROLE_LABEL[emp.role]}`,

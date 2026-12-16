@@ -465,6 +465,14 @@ export interface PayrollReport {
   totalGrossPay: number
 }
 
+export interface TrendItem {
+  name: string
+  quantity: number
+  revenue: number
+  imageUrl?: string | null
+  prepStation?: string | null
+}
+
 export interface DashboardAnalytics {
   from: string
   to: string
@@ -475,12 +483,19 @@ export interface DashboardAnalytics {
   profit: number
   profitMargin: number
   peakHours: { hour: number; orders: number; revenue: number }[]
-  topMenuItems: {
-    name: string
-    quantity: number
-    revenue: number
-    imageUrl?: string | null
-  }[]
+  topMenuItems: TrendItem[]
+  trends?: {
+    hourly: {
+      hour: number
+      label: string
+      orders: number
+      revenue: number
+    }[]
+    topTables: { name: string; orders: number; revenue: number }[]
+    paymentMethods: { method: string; count: number; amount: number }[]
+    topFood: TrendItem[]
+    topDrinks: TrendItem[]
+  }
 }
 
 export class ApiError extends Error {

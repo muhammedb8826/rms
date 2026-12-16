@@ -531,7 +531,7 @@ function PosPageInner() {
               <Label>Order type</Label>
               <Select
                 value={orderType}
-                onValueChange={(v) => {
+                onValueChange={(v: string | null) => {
                   if (v) setOrderType(v as OrderType)
                 }}
                 items={(
@@ -561,7 +561,7 @@ function PosPageInner() {
                 <Label>Table</Label>
                 <Select
                   value={tableId || null}
-                  onValueChange={(v) => setTableId(v ?? "")}
+                  onValueChange={(v: string | null) => setTableId(v ?? "")}
                   items={tables.map((t) => ({
                     value: t.id,
                     label: `${t.name} · ${t.status}`,
@@ -801,7 +801,7 @@ function PosPageInner() {
                 </p>
                 <Select
                   value={payMethod}
-                  onValueChange={(v) => {
+                  onValueChange={(v: string | null) => {
                     if (v) setPayMethod(v as PaymentMethod)
                   }}
                   items={[
