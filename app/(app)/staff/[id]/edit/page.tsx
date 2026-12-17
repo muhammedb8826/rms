@@ -8,6 +8,8 @@ import {
   ArrowRightIcon,
   BriefcaseIcon,
   CheckIcon,
+  EyeIcon,
+  EyeOffIcon,
   LayoutGridIcon,
   ShieldIcon,
   UserIcon,
@@ -146,6 +148,7 @@ export default function EditEmployeePage() {
   const [tables, setTables] = React.useState<RestaurantTable[]>([])
   const [original, setOriginal] = React.useState<User | null>(null)
   const [form, setForm] = React.useState<FormState | null>(null)
+  const [showPassword, setShowPassword] = React.useState(false)
   const skipRoleDefaults = React.useRef(true)
 
   React.useEffect(() => {
@@ -482,13 +485,30 @@ export default function EditEmployeePage() {
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="New password">
-                  <Input
-                    type="password"
-                    value={form.password}
-                    onChange={(e) => patch("password", e.target.value)}
-                    placeholder="Leave blank to keep current"
-                    autoComplete="new-password"
-                  />
+                  <div className="relative">
+                    <Input
+                      type={showPassword ? "text" : "password"}
+                      value={form.password}
+                      onChange={(e) => patch("password", e.target.value)}
+                      placeholder="Leave blank to keep current"
+                      autoComplete="new-password"
+                      className="pr-10"
+                    />
+                    <button
+                      type="button"
+                      className="absolute top-1/2 right-2 -translate-y-1/2 rounded-md p-1.5 text-muted-foreground transition hover:bg-muted hover:text-foreground"
+                      onClick={() => setShowPassword((v) => !v)}
+                      aria-label={
+                        showPassword ? "Hide password" : "Show password"
+                      }
+                    >
+                      {showPassword ? (
+                        <EyeOffIcon className="size-4" />
+                      ) : (
+                        <EyeIcon className="size-4" />
+                      )}
+                    </button>
+                  </div>
                 </Field>
                 <Field label="Role" required>
                   <Select

@@ -34,7 +34,20 @@ export type OrderItemStatus =
   | "served"
   | "voided"
 
-export type PaymentMethod = "cash" | "card" | "mobile_wallet" | "split"
+/** Catalog payment method code (e.g. cash, card, telebirr). */
+export type PaymentMethod = string
+
+export interface PaymentMethodDef {
+  id: string
+  code: string
+  name: string
+  affectsCashDrawer: boolean
+  requiresReference: boolean
+  isActive: boolean
+  sortOrder: number
+  createdAt?: string
+  updatedAt?: string
+}
 
 export type PurchaseOrderStatus = "draft" | "sent" | "received" | "cancelled"
 

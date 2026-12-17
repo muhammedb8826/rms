@@ -16,6 +16,7 @@ import type {
   OrderItemStatus,
   OrderStatus,
   Payment,
+  PaymentMethodDef,
   PaymentResult,
   PaymentSplit,
   PayrollReport,
@@ -261,6 +262,45 @@ export const api = {
       apiRequest<Order>(`/orders/${orderId}/items/${itemId}`, {
         method: "DELETE",
         token,
+      }),
+  },
+
+  paymentMethods: {
+    list: (token: string) =>
+      apiRequest<PaymentMethodDef[]>("/payment-methods", { token }),
+    listAll: (token: string) =>
+      apiRequest<PaymentMethodDef[]>("/payment-methods/all", { token }),
+    create: (
+      token: string,
+      body: {
+        code: string
+        name: string
+        affectsCashDrawer?: boolean
+        requiresReference?: boolean
+        isActive?: boolean
+        sortOrder?: number
+      }
+    ) =>
+      apiRequest<PaymentMethodDef>("/payment-methods", {
+        method: "POST",
+        token,
+        body,
+      }),
+    update: (
+      token: string,
+      id: string,
+      body: Partial<{
+        name: string
+        affectsCashDrawer: boolean
+        requiresReference: boolean
+        isActive: boolean
+        sortOrder: number
+      }>
+    ) =>
+      apiRequest<PaymentMethodDef>(`/payment-methods/${id}`, {
+        method: "PATCH",
+        token,
+        body,
       }),
   },
 

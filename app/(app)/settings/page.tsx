@@ -4,7 +4,9 @@ import * as React from "react"
 import {
   Building2,
   ChefHat,
+  CreditCard,
   FileText,
+  Plus,
   Printer,
   Receipt,
   Save,
@@ -16,6 +18,7 @@ import { toast } from "sonner"
 import { useApi } from "@/hooks/use-api"
 import { api } from "@/lib/api"
 import type {
+  PaymentMethodDef,
   RestaurantSettings,
   User,
   WaiterFloatSession,
@@ -67,6 +70,15 @@ export default function SettingsPage() {
   })
   const [busy, setBusy] = React.useState(false)
   const [tab, setTab] = React.useState("operations")
+  const [paymentMethods, setPaymentMethods] = React.useState<
+    PaymentMethodDef[]
+  >([])
+  const [methodForm, setMethodForm] = React.useState({
+    code: "",
+    name: "",
+    affectsCashDrawer: false,
+    requiresReference: false,
+  })
 
   const loadSettings = React.useCallback(async () => {
     try {
@@ -98,10 +110,99 @@ export default function SettingsPage() {
     }
   }, [withAuth])
 
+  const loadPaymentMethods = React.useCallback(async () => {
+    try {
+      const methods = await withAuth((token) =>
+        api.paymentMethods.listAll(token)
+      )
+      setPaymentMethods(methods)
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Failed to load payment methods"
+      )
+    }
+  }, [withAuth])
+
   React.useEffect(() => {
     loadSettings()
     loadStaffAndFloats()
-  }, [loadSettings, loadStaffAndFloats])
+    loadPaymentMethods()
+  }, [loadSettings, loadStaffAndFloats, loadPaymentMethods])
+
+  async function createPaymentMethod(e: React.FormEvent) {
+    e.preventDefault()
+    if (!methodForm.code.trim() || !methodForm.name.trim()) {
+      toast.error("Code and name are required")
+      return
+    }
+    setBusy(true)
+    try {
+      await withAuth((token) =>
+        api.paymentMethods.create(token, {
+          code: methodForm.code.trim().toLowerCase(),
+          name: methodForm.name.trim(),
+          affectsCashDrawer: methodForm.affectsCashDrawer,
+          requiresReference: methodForm.requiresReference,
+        })
+      )
+      setMethodForm({
+        code: "",
+        name: "",
+        affectsCashDrawer: false,
+        requiresReference: false,
+      })
+      toast.success("Payment method added")
+      await loadPaymentMethods()
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Could not add method"
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function togglePaymentMethod(method: PaymentMethodDef) {
+    setBusy(true)
+    try {
+      await withAuth((token) =>
+        api.paymentMethods.update(token, method.id, {
+          isActive: !method.isActive,
+        })
+      )
+      await loadPaymentMethods()
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Could not update method"
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function patchPaymentMethod(
+    method: PaymentMethodDef,
+    patch: Partial<
+      Pick<
+        PaymentMethodDef,
+        "affectsCashDrawer" | "requiresReference" | "name"
+      >
+    >
+  ) {
+    setBusy(true)
+    try {
+      await withAuth((token) =>
+        api.paymentMethods.update(token, method.id, patch)
+      )
+      await loadPaymentMethods()
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Could not update method"
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
 
   async function save() {
     if (!settings) return
@@ -252,6 +353,13 @@ export default function SettingsPage() {
           >
             <Wallet className="size-4" />
             Order flow
+          </TabsTrigger>
+          <TabsTrigger
+            value="payments"
+            className="h-10 gap-2 rounded-none px-3 data-active:text-[#082B60] data-active:after:bg-[#FF7900]"
+          >
+            <CreditCard className="size-4" />
+            Payments
           </TabsTrigger>
           <TabsTrigger
             value="print"
@@ -476,6 +584,140 @@ export default function SettingsPage() {
               </ul>
             </section>
           ) : null}
+        </TabsContent>
+
+        <TabsContent value="payments" className="mt-1 space-y-4">
+          <section className="q-surface space-y-5 p-5 sm:p-6">
+            <SectionTitle
+              icon={<CreditCard className="size-4" />}
+              title="Payment methods"
+              subtitle="Seeded options appear on POS. Add banks or wallets anytime."
+            />
+            <div className="space-y-2">
+              {paymentMethods.map((method) => (
+                <div
+                  key={method.id}
+                  className="flex flex-col gap-3 rounded-xl border border-[#d7e3f2] p-3 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="min-w-0">
+                    <p className="font-semibold text-[#061B3B]">{method.name}</p>
+                    <p className="text-xs text-muted-foreground">
+                      code · {method.code}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3 text-sm">
+                    <label className="flex items-center gap-2">
+                      <Checkbox
+                        checked={method.affectsCashDrawer}
+                        disabled={busy}
+                        onCheckedChange={(v) =>
+                          void patchPaymentMethod(method, {
+                            affectsCashDrawer: !!v,
+                          })
+                        }
+                      />
+                      Cash drawer
+                    </label>
+                    <label className="flex items-center gap-2">
+                      <Checkbox
+                        checked={method.requiresReference}
+                        disabled={busy}
+                        onCheckedChange={(v) =>
+                          void patchPaymentMethod(method, {
+                            requiresReference: !!v,
+                          })
+                        }
+                      />
+                      Needs reference
+                    </label>
+                    <label className="flex items-center gap-2">
+                      <Checkbox
+                        checked={method.isActive}
+                        disabled={busy}
+                        onCheckedChange={() => void togglePaymentMethod(method)}
+                      />
+                      Active on POS
+                    </label>
+                  </div>
+                </div>
+              ))}
+              {!paymentMethods.length ? (
+                <p className="text-sm text-muted-foreground">
+                  No payment methods yet.
+                </p>
+              ) : null}
+            </div>
+          </section>
+
+          <section className="q-surface space-y-5 p-5 sm:p-6">
+            <SectionTitle
+              icon={<Plus className="size-4" />}
+              title="Add method"
+              subtitle="Use a short code like cbe_birr or telebirr_merchant."
+            />
+            <form
+              onSubmit={createPaymentMethod}
+              className="grid gap-3 sm:grid-cols-2"
+            >
+              <Field label="Code">
+                <Input
+                  value={methodForm.code}
+                  onChange={(e) =>
+                    setMethodForm((f) => ({
+                      ...f,
+                      code: e.target.value.toLowerCase().replace(/\s+/g, "_"),
+                    }))
+                  }
+                  placeholder="cbe_birr"
+                  required
+                />
+              </Field>
+              <Field label="Display name">
+                <Input
+                  value={methodForm.name}
+                  onChange={(e) =>
+                    setMethodForm((f) => ({ ...f, name: e.target.value }))
+                  }
+                  placeholder="CBE Birr"
+                  required
+                />
+              </Field>
+              <label className="flex items-center gap-2 text-sm sm:col-span-2">
+                <Checkbox
+                  checked={methodForm.affectsCashDrawer}
+                  onCheckedChange={(v) =>
+                    setMethodForm((f) => ({
+                      ...f,
+                      affectsCashDrawer: !!v,
+                    }))
+                  }
+                />
+                Affects cash drawer / till
+              </label>
+              <label className="flex items-center gap-2 text-sm sm:col-span-2">
+                <Checkbox
+                  checked={methodForm.requiresReference}
+                  onCheckedChange={(v) =>
+                    setMethodForm((f) => ({
+                      ...f,
+                      requiresReference: !!v,
+                    }))
+                  }
+                />
+                Requires reference (card last4 / txn id)
+              </label>
+              <div className="sm:col-span-2">
+                <Button
+                  type="submit"
+                  disabled={busy}
+                  className="bg-[#FF7900] text-white hover:bg-[#e56d00]"
+                >
+                  <Plus className="size-4" />
+                  Add payment method
+                </Button>
+              </div>
+            </form>
+          </section>
         </TabsContent>
 
         <TabsContent value="print" className="mt-1">

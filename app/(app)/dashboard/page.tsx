@@ -66,7 +66,9 @@ const drinksConfig = {
 const paymentColors = ["#FF7900", "#082B60", "#0ea5e9", "#f59e0b", "#10b981"]
 
 function methodLabel(method: string) {
-  return method.replace(/_/g, " ")
+  return method
+    .replace(/_/g, " ")
+    .replace(/\b\w/g, (c) => c.toUpperCase())
 }
 
 export default function DashboardPage() {

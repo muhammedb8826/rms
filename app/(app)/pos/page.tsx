@@ -56,7 +56,7 @@ import type {
   Order,
   OrderFlowMode,
   OrderType,
-  PaymentMethod,
+  PaymentMethodDef,
   RestaurantSettings,
   RestaurantTable,
 } from "@/lib/api/types"
@@ -118,10 +118,15 @@ function PosPageInner() {
   const [cart, setCart] = React.useState<CartLine[]>([])
   const [order, setOrder] = React.useState<Order | null>(null)
   const [discountPercent, setDiscountPercent] = React.useState("")
-  const [payMethod, setPayMethod] = React.useState<PaymentMethod>("card")
+  const [paymentMethods, setPaymentMethods] = React.useState<
+    PaymentMethodDef[]
+  >([])
+  const [payMethod, setPayMethod] = React.useState("cash")
   const [payAmount, setPayAmount] = React.useState("")
   const [tipAmount, setTipAmount] = React.useState("0")
   const [cardLast4, setCardLast4] = React.useState("")
+  const [payReference, setPayReference] = React.useState("")
+  const [cashReceived, setCashReceived] = React.useState("")
   const [busy, setBusy] = React.useState(false)
   const [cashSession, setCashSession] = React.useState<CashSession | null>(null)
   const [openingFloat, setOpeningFloat] = React.useState("100")
@@ -210,13 +215,15 @@ function PosPageInner() {
     let cancelled = false
     async function load() {
       try {
-        const [cats, floor, session, settings] = await withAuth(async (token) =>
-          Promise.all([
-            api.menu.categories(token),
-            api.tables.list(token),
-            api.cash.current(token),
-            api.settings.get(token),
-          ])
+        const [cats, floor, session, settings, methods] = await withAuth(
+          async (token) =>
+            Promise.all([
+              api.menu.categories(token),
+              api.tables.list(token),
+              api.cash.current(token),
+              api.settings.get(token),
+              api.paymentMethods.list(token),
+            ])
         )
         if (cancelled) return
         setCategories(cats)
@@ -224,6 +231,13 @@ function PosPageInner() {
         setCashSession(session)
         setOrderFlowMode(settings.orderFlowMode ?? "standard")
         setPrintSettings(settings)
+        setPaymentMethods(methods)
+        const selectable = methods.filter(
+          (m) => !m.affectsCashDrawer || canUseCash(user)
+        )
+        const preferred =
+          selectable.find((m) => m.code === "cash") ?? selectable[0]
+        if (preferred) setPayMethod(preferred.code)
       } catch (error) {
         toast.error(error instanceof Error ? error.message : "Failed to load")
       }
@@ -232,7 +246,28 @@ function PosPageInner() {
     return () => {
       cancelled = true
     }
-  }, [withAuth])
+  }, [user, withAuth])
+
+  const selectedPayMethod = React.useMemo(
+    () => paymentMethods.find((m) => m.code === payMethod) ?? null,
+    [paymentMethods, payMethod]
+  )
+
+  const selectablePayMethods = React.useMemo(
+    () =>
+      paymentMethods.filter(
+        (m) => !m.affectsCashDrawer || canUseCash(user)
+      ),
+    [paymentMethods, user]
+  )
+
+  const payChangeDue = React.useMemo(() => {
+    if (!selectedPayMethod?.affectsCashDrawer) return null
+    const received = Number(cashReceived)
+    const amount = Number(payAmount)
+    if (!Number.isFinite(received) || !Number.isFinite(amount)) return null
+    return Number((received - amount).toFixed(2))
+  }, [cashReceived, payAmount, selectedPayMethod])
 
   const allItems = React.useMemo(() => {
     const list: MenuItem[] = []
@@ -554,7 +589,15 @@ function PosPageInner() {
 
   async function takePayment() {
     if (!order) return
-    if (payMethod === "cash" && !canUseCash(user)) {
+    const method =
+      selectedPayMethod ??
+      paymentMethods.find((m) => m.code === payMethod) ??
+      null
+    if (!method) {
+      toast.error("Select a payment method")
+      return
+    }
+    if (method.affectsCashDrawer && !canUseCash(user)) {
       toast.error("Cash drawer access required")
       return
     }
@@ -570,13 +613,15 @@ function PosPageInner() {
           orderId: order.id,
           splits: [
             {
-              method: payMethod,
+              method: method.code,
               amount,
               tipAmount: Number(tipAmount) || 0,
               cardLast4:
-                payMethod === "card" && cardLast4 ? cardLast4 : undefined,
+                method.code === "card" && cardLast4 ? cardLast4 : undefined,
               walletProvider:
-                payMethod === "mobile_wallet" ? "apple_pay" : undefined,
+                method.code !== "card" && method.requiresReference
+                  ? payReference.trim() || method.name
+                  : undefined,
             },
           ],
         })
@@ -969,29 +1014,30 @@ function PosPageInner() {
           <div className="grid min-w-0 grid-cols-1 gap-4">
             <fieldset className="min-w-0">
               <legend className="mb-2 font-medium">Payment method</legend>
-              <div className="flex gap-2">
-                {([
-                  ["card", "Card"],
-                  ["cash", "Cash"],
-                  ["mobile_wallet", "Mobile wallet"],
-                ] as const).map(([method, label]) => {
-                  if (method === "cash" && !canUseCash(user)) return null
-                  return (
-                    <label key={method} className="flex min-w-0 flex-1 cursor-pointer">
-                      <input
-                        type="radio"
-                        className="peer sr-only"
-                        name="payment-method"
-                        value={method}
-                        checked={payMethod === method}
-                        onChange={() => setPayMethod(method)}
-                      />
-                      <span className="flex min-h-11 w-full items-center justify-center rounded-xl border px-1 py-1 text-center text-sm font-semibold leading-tight peer-checked:border-orange-500 peer-checked:bg-orange-50 peer-checked:text-orange-900 peer-focus-visible:ring-2 peer-focus-visible:ring-ring">
-                        {label}
-                      </span>
-                    </label>
-                  )
-                })}
+              <div className="flex flex-wrap gap-2">
+                {selectablePayMethods.map((method) => (
+                  <label
+                    key={method.id}
+                    className="flex min-w-[5.5rem] flex-1 cursor-pointer"
+                  >
+                    <input
+                      type="radio"
+                      className="peer sr-only"
+                      name="payment-method"
+                      value={method.code}
+                      checked={payMethod === method.code}
+                      onChange={() => setPayMethod(method.code)}
+                    />
+                    <span className="flex min-h-11 w-full items-center justify-center rounded-xl border px-2 py-1 text-center text-sm font-semibold leading-tight peer-checked:border-[#FF7900] peer-checked:bg-[#FFF3E8] peer-checked:text-[#082B60] peer-focus-visible:ring-2 peer-focus-visible:ring-ring">
+                      {method.name}
+                    </span>
+                  </label>
+                ))}
+                {!selectablePayMethods.length ? (
+                  <p className="text-sm text-muted-foreground">
+                    No payment methods available.
+                  </p>
+                ) : null}
               </div>
             </fieldset>
             <div className="grid grid-cols-2 gap-2">
@@ -1020,7 +1066,32 @@ function PosPageInner() {
                 />
               </div>
             </div>
-            {payMethod === "card" ? (
+            {selectedPayMethod?.affectsCashDrawer ? (
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="cash-received">Cash received</Label>
+                  <Input
+                    id="cash-received"
+                    className="h-11 min-w-0"
+                    inputMode="decimal"
+                    type="number"
+                    step="0.01"
+                    value={cashReceived}
+                    onChange={(e) => setCashReceived(e.target.value)}
+                    placeholder={payAmount || "0"}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Change due</Label>
+                  <div className="flex h-11 items-center rounded-lg border bg-muted/40 px-3 text-sm font-semibold">
+                    {payChangeDue != null && payChangeDue >= 0
+                      ? money(payChangeDue)
+                      : "—"}
+                  </div>
+                </div>
+              </div>
+            ) : null}
+            {selectedPayMethod?.code === "card" ? (
               <Input
                 className="h-11 min-w-0"
                 inputMode="numeric"
@@ -1029,6 +1100,17 @@ function PosPageInner() {
                 maxLength={4}
                 value={cardLast4}
                 onChange={(e) => setCardLast4(e.target.value)}
+              />
+            ) : null}
+            {selectedPayMethod &&
+            selectedPayMethod.requiresReference &&
+            selectedPayMethod.code !== "card" ? (
+              <Input
+                className="h-11 min-w-0"
+                aria-label="Payment reference"
+                placeholder={`${selectedPayMethod.name} reference (optional)`}
+                value={payReference}
+                onChange={(e) => setPayReference(e.target.value)}
               />
             ) : null}
           </div>
