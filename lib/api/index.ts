@@ -227,6 +227,11 @@ export const api = {
         method: "POST",
         token,
       }),
+    settleAdvance: (token: string, id: string) =>
+      apiRequest<Order>(`/orders/${id}/settle-advance`, {
+        method: "POST",
+        token,
+      }),
     updateStatus: (token: string, id: string, status: OrderStatus) =>
       apiRequest<Order>(`/orders/${id}/status`, {
         method: "PATCH",

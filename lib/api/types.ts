@@ -239,9 +239,12 @@ export interface Order {
   serviceChargeAmount?: string | number
   total: string | number
   sentToKitchenAt: string | null
+  advanceSettledAt?: string | null
+  advanceSettlementAmount?: string | number | null
   completedAt: string | null
   items: OrderItem[]
   table?: { id: string; name: string; status?: TableStatus } | null
+  server?: { id: string; name: string } | null
   payments?: Payment[]
   createdAt: string
   updatedAt: string
@@ -277,7 +280,11 @@ export interface WaiterFloatSession {
   openedById: string
   closedById: string | null
   openingFloat: string | number
-  salesPaidToHouse: string | number
+  settledToHouse: string | number
+  customerCollected: string | number
+  customerRemitted: string | number
+  unusedAdvance?: string | number
+  expectedReturn?: string | number
   closingCash: string | number | null
   expectedCash: string | number | null
   variance: string | number | null

@@ -251,7 +251,7 @@ export default function SettingsPage() {
           openingFloat: Number(floatForm.openingFloat) || 0,
         })
       )
-      toast.success("Waiter float opened")
+      toast.success("Waiter advance issued")
       await loadStaffAndFloats()
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Open failed")
@@ -263,7 +263,7 @@ export default function SettingsPage() {
   async function closeFloat(waiterId: string) {
     const amount = Number(floatForm.closingCash)
     if (!Number.isFinite(amount)) {
-      toast.error("Enter closing cash for the float")
+      toast.error("Enter actual cash counted for the return")
       return
     }
     setBusy(true)
@@ -271,7 +271,7 @@ export default function SettingsPage() {
       await withAuth((token) =>
         api.waiterFloats.close(token, waiterId, { closingCash: amount })
       )
-      toast.success("Float closed")
+      toast.success("Advance closed — return confirmed")
       setFloatForm((f) => ({ ...f, closingCash: "" }))
       await loadStaffAndFloats()
     } catch (error) {
@@ -478,7 +478,7 @@ export default function SettingsPage() {
               <FlowCard
                 active={settings.orderFlowMode === "waiter_float"}
                 title="Waiter float"
-                description="Issue float → pay reception → kitchen → serve. Guest pays waiter offline."
+                description="Issue advance → settle from advance (kitchen) → serve → guest pays → end-of-shift return."
                 onClick={() => patch("orderFlowMode", "waiter_float")}
               />
             </div>
@@ -488,8 +488,8 @@ export default function SettingsPage() {
             <section className="q-surface space-y-5 p-5 sm:p-6">
               <SectionTitle
                 icon={<Wallet className="size-4" />}
-                title="Opening floats"
-                subtitle="Give waiters bank at open. Settle when they return cash."
+                title="Waiter advances"
+                subtitle="Issue opening advance. Expected return = unused advance + guest cash collected."
               />
               <div className="grid gap-3 lg:grid-cols-[1.2fr_140px_auto]">
                 <Field label="Waiter">
@@ -530,15 +530,15 @@ export default function SettingsPage() {
                     onClick={openFloat}
                     className="h-9 w-full bg-[#082B60] text-white hover:bg-[#061B3B] lg:w-auto"
                   >
-                    Open float
+                    Issue advance
                   </Button>
                 </div>
               </div>
 
-              <Field label="Closing cash (when settling)">
+              <Field label="Actual cash counted (end of shift)">
                 <Input
                   type="number"
-                  placeholder="Cash returned by waiter"
+                  placeholder="Unused advance + guest cash collected"
                   value={floatForm.closingCash}
                   onChange={(e) =>
                     setFloatForm((f) => ({
@@ -562,8 +562,23 @@ export default function SettingsPage() {
                         {f.waiter?.name ?? f.waiterId}
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        Float {money(f.openingFloat)} · paid to house{" "}
-                        {money(f.salesPaidToHouse)}
+                        Advance {money(f.openingFloat)} · settled{" "}
+                        {money(f.settledToHouse)} · unused{" "}
+                        {money(
+                          f.unusedAdvance ??
+                            Number(f.openingFloat) - Number(f.settledToHouse)
+                        )}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        Guest collected {money(f.customerCollected)} · expected
+                        return{" "}
+                        {money(
+                          f.expectedReturn ??
+                            Number(f.openingFloat) -
+                              Number(f.settledToHouse) +
+                              Number(f.customerCollected) -
+                              Number(f.customerRemitted ?? 0)
+                        )}
                       </p>
                     </div>
                     <Button
@@ -572,7 +587,7 @@ export default function SettingsPage() {
                       disabled={busy}
                       onClick={() => closeFloat(f.waiterId)}
                     >
-                      Close & settle
+                      Confirm return & close
                     </Button>
                   </li>
                 ))}

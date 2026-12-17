@@ -14,6 +14,7 @@ import {
   ShoppingBagIcon,
   TableIcon,
   UtensilsCrossedIcon,
+  WalletIcon,
 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -137,6 +138,7 @@ function PosPageInner() {
     React.useState<RestaurantSettings | null>(null)
   const [mobileOrderOpen, setMobileOrderOpen] = React.useState(false)
   const [checkoutOpen, setCheckoutOpen] = React.useState(false)
+  const [receptionQueue, setReceptionQueue] = React.useState<Order[]>([])
 
   type Ticket = {
     tableId: string
@@ -210,6 +212,30 @@ function PosPageInner() {
     }
   }
   const waiterFloatMode = orderFlowMode === "waiter_float"
+  const canRunReception =
+    waiterFloatMode && hasRole(user, ["owner", "manager", "cashier"])
+
+  const refreshReceptionQueue = React.useCallback(async () => {
+    if (!canRunReception) {
+      setReceptionQueue([])
+      return
+    }
+    try {
+      const [pending, confirmed] = await withAuth((token) =>
+        Promise.all([
+          api.orders.list(token, "pending"),
+          api.orders.list(token, "confirmed"),
+        ])
+      )
+      const list = [
+        ...(Array.isArray(pending) ? pending : []),
+        ...(Array.isArray(confirmed) ? confirmed : []),
+      ]
+      setReceptionQueue(list.filter((o) => !o.advanceSettledAt))
+    } catch {
+      setReceptionQueue([])
+    }
+  }, [canRunReception, withAuth])
 
   React.useEffect(() => {
     let cancelled = false
@@ -220,7 +246,7 @@ function PosPageInner() {
             Promise.all([
               api.menu.categories(token),
               api.tables.list(token),
-              api.cash.current(token),
+              api.cash.current(token).catch(() => null),
               api.settings.get(token),
               api.paymentMethods.list(token),
             ])
@@ -247,6 +273,15 @@ function PosPageInner() {
       cancelled = true
     }
   }, [user, withAuth])
+
+  React.useEffect(() => {
+    void refreshReceptionQueue()
+    if (!canRunReception) return
+    const id = window.setInterval(() => {
+      void refreshReceptionQueue()
+    }, 8000)
+    return () => window.clearInterval(id)
+  }, [canRunReception, refreshReceptionQueue])
 
   const selectedPayMethod = React.useMemo(
     () => paymentMethods.find((m) => m.code === payMethod) ?? null,
@@ -432,8 +467,12 @@ function PosPageInner() {
   async function sendToKitchen() {
     const current = await ensureOrder()
     if (!current) return
-    if (waiterFloatMode && current.paymentStatus !== "paid") {
-      toast.error("Pay reception first — that approves and fires kitchen")
+    if (
+      waiterFloatMode &&
+      !current.advanceSettledAt &&
+      current.paymentStatus !== "paid"
+    ) {
+      toast.error("Awaiting cashier settlement from waiter advance")
       return
     }
     if (
@@ -634,17 +673,64 @@ function PosPageInner() {
         setCheckoutOpen(false)
         toast.success(
           waiterFloatMode
-            ? "Paid at reception — approved & sent to kitchen"
+            ? "Customer payment recorded"
             : "Paid in full — order completed"
         )
+        void refreshReceptionQueue()
       } else {
         toast.success(
           `Payment recorded · remaining ${money(result.remaining)}`
         )
         setPayAmount(String(result.remaining))
+        void refreshReceptionQueue()
       }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Payment failed")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function openReceptionOrder(queued: Order) {
+    setBusy(true)
+    try {
+      const full = await withAuth((token) => api.orders.get(token, queued.id))
+      setOrder(full)
+      setCart([])
+      setTableId(full.tableId ?? "")
+      setOrderType(full.type)
+      setPayAmount(String(num(full.total)))
+      toast.message(`Settlement: ${full.orderNumber}`)
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Could not open order"
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function settleAdvance() {
+    const current = order ?? (await ensureOrder())
+    if (!current) return
+    if (current.advanceSettledAt) {
+      toast.message("Advance already settled")
+      return
+    }
+    setBusy(true)
+    try {
+      const updated = await withAuth((token) =>
+        api.orders.settleAdvance(token, current.id)
+      )
+      setOrder(updated)
+      toast.success(
+        `Settled ${money(updated.advanceSettlementAmount ?? updated.total)} from advance — kitchen released`
+      )
+      void refreshReceptionQueue()
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Settlement failed"
+      )
     } finally {
       setBusy(false)
     }
@@ -660,7 +746,16 @@ function PosPageInner() {
   }
 
   const canSendKitchen =
-    !waiterFloatMode || order?.paymentStatus === "paid"
+    !waiterFloatMode ||
+    !!order?.advanceSettledAt ||
+    order?.paymentStatus === "paid"
+  const canSettleAdvance =
+    waiterFloatMode &&
+    canRunReception &&
+    !!order &&
+    !order.advanceSettledAt &&
+    order.status !== "completed" &&
+    order.status !== "cancelled"
   const kitchenReady =
     !order ||
     order.status === "pending" ||
@@ -721,18 +816,22 @@ function PosPageInner() {
       onVoidLine={voidLine}
       onHold={holdOrder}
       onSendKitchen={sendToKitchen}
+      onSettleAdvance={settleAdvance}
       onPay={openCheckout}
       onPrint={printTicket}
       onMarkServed={markServed}
       onNewTicket={newTicket}
       canHold={!order && cart.length > 0}
-      canSend={Boolean((order || cart.length > 0) && kitchenReady && canSendKitchen)}
+      canSend={Boolean(
+        (order || cart.length > 0) && kitchenReady && canSendKitchen
+      )}
+      canSettleAdvance={canSettleAdvance}
       canPay={Boolean((order || cart.length > 0) && canPay)}
       showMarkServed={Boolean(
         order &&
           ((order.status === "ready" && !waiterFloatMode) ||
             ((order.status === "ready" || order.status === "preparing") &&
-              order.paymentStatus === "paid" &&
+              !!order.advanceSettledAt &&
               waiterFloatMode))
       )}
     />
@@ -765,6 +864,72 @@ function PosPageInner() {
             ))}
           </div>
         </details>}
+        {waiterFloatMode ? (
+          <div className="rounded-xl border border-[#FF7900]/40 bg-[#FFF3E8] px-3 py-2 text-sm text-[#082B60]">
+            <p className="font-semibold">
+              Waiter advance: settle internally, then guest pays later
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Cashier draws the bill from the waiter&apos;s opening advance to
+              release kitchen. Customer payment is a separate step after
+              service.
+            </p>
+          </div>
+        ) : null}
+
+        {canRunReception ? (
+          <div className="rounded-xl border border-[#d7e3f2] bg-white p-3 dark:bg-card">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <p className="text-sm font-semibold text-[#061B3B]">
+                Order settlement queue
+              </p>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={busy}
+                onClick={() => void refreshReceptionQueue()}
+              >
+                Refresh
+              </Button>
+            </div>
+            {receptionQueue.length ? (
+              <ul className="space-y-2">
+                {receptionQueue.map((queued) => (
+                  <li key={queued.id}>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void openReceptionOrder(queued)}
+                      className="flex w-full items-center justify-between gap-3 rounded-lg border border-[#d7e3f2] px-3 py-2 text-left text-sm transition hover:border-[#FF7900]/50 hover:bg-[#FFF8F1]"
+                    >
+                      <span className="min-w-0">
+                        <span className="font-semibold text-[#061B3B]">
+                          {queued.orderNumber}
+                        </span>
+                        <span className="mt-0.5 block text-xs text-muted-foreground">
+                          {queued.table?.name ?? "No table"}
+                          {queued.server?.name
+                            ? ` · ${queued.server.name}`
+                            : ""}{" "}
+                          · await settle
+                        </span>
+                      </span>
+                      <span className="shrink-0 font-semibold text-[#FF7900]">
+                        {money(queued.total)}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                No tickets waiting for advance settlement.
+              </p>
+            )}
+          </div>
+        ) : null}
+
         {canUseCash(user) ? (
           <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#d7e3f2] bg-white px-3 py-2 text-xs lg:flex dark:bg-card">
             <span className="font-medium text-[#082B60]">
@@ -1003,15 +1168,69 @@ function PosPageInner() {
         >
           <DialogHeader>
             <DialogTitle>
-              {waiterFloatMode ? "Pay reception" : "Checkout"}
+              {waiterFloatMode ? "Record customer payment" : "Checkout"}
             </DialogTitle>
             <DialogDescription className="break-words">
               {order
-                ? `Collect payment for ${order.orderNumber}`
+                ? waiterFloatMode
+                  ? `Guest payment for ${order.orderNumber}${
+                      order.server?.name
+                        ? ` · Waiter ${order.server.name}`
+                        : ""
+                    } (does not settle advance)`
+                  : `Collect payment for ${order.orderNumber}${
+                      order.server?.name
+                        ? ` · Waiter ${order.server.name}`
+                        : ""
+                    }`
                 : "Collect payment"}
             </DialogDescription>
           </DialogHeader>
           <div className="grid min-w-0 grid-cols-1 gap-4">
+            {waiterFloatMode &&
+            order?.serverId &&
+            hasRole(user, ["owner", "manager", "cashier"]) ? (
+              <div className="rounded-xl border border-[#d7e3f2] bg-muted/40 px-3 py-2 text-sm">
+                <p className="text-muted-foreground">
+                  Guest payment needs an open advance for this waiter (issue in
+                  Settings → Order flow). Settlement from advance is a separate
+                  action on the ticket.
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="mt-2"
+                  disabled={busy}
+                  onClick={async () => {
+                    if (!order.serverId) return
+                    setBusy(true)
+                    try {
+                      await withAuth((token) =>
+                        api.waiterFloats.open(token, {
+                          waiterId: order.serverId,
+                          openingFloat: Number(openingFloat) || 500,
+                        })
+                      )
+                      toast.success(
+                        `Advance issued for ${order.server?.name ?? "waiter"}`
+                      )
+                    } catch (error) {
+                      toast.error(
+                        error instanceof Error
+                          ? error.message
+                          : "Could not issue advance"
+                      )
+                    } finally {
+                      setBusy(false)
+                    }
+                  }}
+                >
+                  Issue advance
+                  {order.server?.name ? ` · ${order.server.name}` : ""}
+                </Button>
+              </div>
+            ) : null}
             <fieldset className="min-w-0">
               <legend className="mb-2 font-medium">Payment method</legend>
               <div className="flex flex-wrap gap-2">
@@ -1126,7 +1345,7 @@ function PosPageInner() {
               className="bg-[#FF7900] text-white hover:bg-[#e56d00]"
               onClick={takePayment}
             >
-              {waiterFloatMode ? "Pay & send to kitchen" : "Take payment"}
+              {waiterFloatMode ? "Record customer payment" : "Take payment"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1184,12 +1403,14 @@ function OrderPanel({
   onVoidLine,
   onHold,
   onSendKitchen,
+  onSettleAdvance,
   onPay,
   onPrint,
   onMarkServed,
   onNewTicket,
   canHold,
   canSend,
+  canSettleAdvance,
   canPay,
   showMarkServed,
 }: {
@@ -1215,12 +1436,14 @@ function OrderPanel({
   onVoidLine: (itemId: string) => void
   onHold: () => void
   onSendKitchen: () => void
+  onSettleAdvance: () => void
   onPay: () => void
   onPrint: () => void
   onMarkServed: () => void
   onNewTicket: () => void
   canHold: boolean
   canSend: boolean
+  canSettleAdvance: boolean
   canPay: boolean
   showMarkServed: boolean
 }) {
@@ -1258,6 +1481,16 @@ function OrderPanel({
             <Badge variant="secondary" className="capitalize">
               {order.paymentStatus ?? "unpaid"}
             </Badge>
+            {waiterFloatMode && order.advanceSettledAt ? (
+              <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100">
+                Advance settled
+              </Badge>
+            ) : null}
+            {waiterFloatMode && !order.advanceSettledAt ? (
+              <Badge variant="outline" className="border-amber-400 text-amber-800">
+                Awaiting settlement
+              </Badge>
+            ) : null}
           </>
         ) : null}
       </div>
@@ -1381,9 +1614,44 @@ function OrderPanel({
 
         {waiterFloatMode ? (
           <p className="rounded-lg bg-[#FFF3E8] px-3 py-2 text-xs text-[#082B60]">
-            Waiter-float mode: pay at reception to approve, then kitchen runs.
+            {canSettleAdvance
+              ? "Cashier: settle from waiter advance to release kitchen. Guest payment is separate."
+              : order?.advanceSettledAt
+                ? "Kitchen released from advance. Record customer payment when the guest pays."
+                : "Awaiting cashier settlement from waiter advance."}
+            {!canSend && !order?.advanceSettledAt
+              ? " Send to Kitchen stays locked until settled."
+              : null}
           </p>
         ) : null}
+
+        {canSettleAdvance ? (
+          <Button
+            className="h-12 w-full bg-[#FF7900] text-base text-white hover:bg-[#e56d00]"
+            disabled={busy}
+            onClick={onSettleAdvance}
+          >
+            <WalletIcon className="size-4" />
+            Receive {money(displayTotal)} & release to kitchen
+          </Button>
+        ) : null}
+
+        <Button
+          className={cn(
+            "h-12 w-full text-base",
+            canSettleAdvance
+              ? "border border-[#d7e3f2] bg-white text-[#082B60] hover:bg-[#F5F8FC]"
+              : "bg-[#FF7900] text-white hover:bg-[#e56d00]"
+          )}
+          variant={canSettleAdvance ? "outline" : "default"}
+          disabled={busy || !canPay}
+          onClick={onPay}
+        >
+          <CreditCardIcon className="size-4" />
+          {waiterFloatMode
+            ? `Record customer payment ${money(displayTotal)}`
+            : `Pay ${money(displayTotal)}`}
+        </Button>
 
         <div className="grid grid-cols-[2fr_3fr] gap-2">
           <Button
@@ -1402,18 +1670,11 @@ function OrderPanel({
             onClick={onSendKitchen}
           >
             <ChefHatIcon className="size-4" />
-            Send to Kitchen
+            {waiterFloatMode && !canSend
+              ? "Awaiting settlement"
+              : "Send to Kitchen"}
           </Button>
         </div>
-
-        <Button
-          className="h-12 w-full bg-[#FF7900] text-base text-white hover:bg-[#e56d00]"
-          disabled={busy || !canPay}
-          onClick={onPay}
-        >
-          <CreditCardIcon className="size-4" />
-          Pay {money(displayTotal)}
-        </Button>
 
         {order ? (
           <div className="flex flex-wrap gap-2">
