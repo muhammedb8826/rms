@@ -1,10 +1,11 @@
-"use client"
+﻿"use client"
 
 import * as React from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { EyeIcon, EyeOffIcon, UtensilsCrossedIcon } from "lucide-react"
 
+import { WaiterPicker } from "@/components/waiter-switch"
 import { useAuth } from "@/components/auth-provider"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { Button } from "@/components/ui/button"
@@ -77,11 +78,12 @@ export default function LoginPage() {
           </p>
         </section>
 
-        <form
-          onSubmit={onSubmit}
+        <section
           className="q-slide-up q-surface mx-auto w-full max-w-md space-y-5 p-5 sm:p-7"
           style={{ animationDelay: "80ms" }}
         >
+          <WaiterPicker />
+          <form className="space-y-5" onSubmit={onSubmit}>
           <div className="flex items-center gap-3">
             <div className="flex size-11 items-center justify-center rounded-xl bg-[#082B60] text-white shadow-sm">
               <UtensilsCrossedIcon className="size-5" />
@@ -150,8 +152,10 @@ export default function LoginPage() {
           <p className="text-center text-xs text-muted-foreground">
             Accounts are created by a manager under Staff.
           </p>
-        </form>
+          </form>
+        </section>
       </div>
     </div>
   )
 }
+

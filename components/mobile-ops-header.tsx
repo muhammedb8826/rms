@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import Link from "next/link"
+import { SidebarTrigger } from "@/components/ui/sidebar"
 import { useRouter } from "next/navigation"
 import { useTheme } from "next-themes"
 import {
@@ -79,28 +79,16 @@ export function MobileOpsHeader() {
 
   return (
     <header
-      className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-3 bg-[#0B1F3A] px-3 text-white lg:hidden"
-      style={{ paddingTop: "env(safe-area-inset-top)" }}
-    >
-      <Link href="/pos" className="flex min-w-0 items-center gap-2">
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#FF7900] text-sm font-bold">
-          Q
+      className="ops-header">
+      <SidebarTrigger className="shrink-0" />
+      <div className="ops-brand">
+        <span aria-hidden className="q-mark" />
+        <strong>Qenenia <span className="font-normal">RMS</span></strong>
+        <span className="ops-location" title={locationLabel}>
+          <MapPinIcon className="size-4 shrink-0" />
+          <span className="truncate">{locationLabel}</span>
         </span>
-        <span className="truncate font-heading text-sm font-semibold tracking-tight">
-          Qenenia RMS
-        </span>
-      </Link>
-
-      <button
-        type="button"
-        className="ml-auto flex max-w-[42%] items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-[11px] text-white/90"
-        title={locationLabel}
-      >
-        <MapPinIcon className="size-3 shrink-0 text-[#FF7900]" />
-        <span className="truncate">{locationLabel}</span>
-        <ChevronDownIcon className="size-3 shrink-0 opacity-70" />
-      </button>
-
+      </div>
       <DropdownMenu>
         <DropdownMenuTrigger
           render={
@@ -112,11 +100,11 @@ export function MobileOpsHeader() {
         >
           <Avatar className="size-8 border border-white/20">
             <AvatarImage src="" alt={user.name} />
-            <AvatarFallback className="bg-[#FF7900]/20 text-xs text-white">
+            <AvatarFallback className="bg-slate-500 text-xs text-white">
               {initials(user.name) || "??"}
             </AvatarFallback>
           </Avatar>
-          <span className="hidden max-w-16 truncate text-xs font-medium sm:inline">
+          <span className="max-w-16 truncate text-sm font-semibold sm:max-w-32">
             {user.name.split(" ")[0]}
           </span>
           <ChevronDownIcon className="size-3.5 opacity-70" />

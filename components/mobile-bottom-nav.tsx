@@ -41,7 +41,7 @@ export function MobileBottomNav() {
   return (
     <nav
       aria-label="Primary"
-      className="z-50 shrink-0 border-t border-[#E5E7EB] bg-white lg:hidden dark:border-border dark:bg-card"
+      className="z-20 shrink-0 border-t border-[#E5E7EB] bg-white md:hidden dark:border-border dark:bg-card"
       style={{ paddingBottom: "max(0.35rem, env(safe-area-inset-bottom))" }}
     >
       <div className="mx-auto grid h-16 max-w-lg grid-cols-3">

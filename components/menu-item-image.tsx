@@ -4,6 +4,16 @@ import * as React from "react"
 import { resolveMediaUrl } from "@/lib/api/client"
 import { cn } from "@/lib/utils"
 
+// Image positions in the supplied 1672 x 941 desktop design.
+const referencePhotos = new Map<string, [number, number]>([
+  ["special tibs", [18.9, 47.4]],
+  ["beef burger", [39.5, 47.4]],
+  ["chicken pizza", [60.1, 47.4]],
+  ["firfir", [18.9, 84.6]],
+  ["macchiato", [39.5, 84.6]],
+  ["fresh juice", [60.1, 84.6]],
+])
+
 type MenuItemImageProps = {
   src?: string | null
   alt: string
@@ -27,6 +37,24 @@ export function MenuItemImage({
   }, [resolved])
 
   const showImage = Boolean(resolved) && !failed
+
+  const position = referencePhotos.get(alt.trim().toLowerCase())
+  if (!showImage && position) {
+    const [x, y] = position
+    const lowerRow = y > 50
+    return (
+      <div role="img" aria-label={alt} className={cn("menu-reference relative overflow-hidden", className)}>
+        <span style={{
+          backgroundPosition: `${x}% ${y}%`,
+          ...(lowerRow && {
+            width: "max(100cqw, 165cqh)",
+            aspectRatio: "266 / 162",
+            backgroundSize: "628.57% auto",
+          }),
+        }} />
+      </div>
+    )
+  }
 
   return (
     <div

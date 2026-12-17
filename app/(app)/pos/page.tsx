@@ -1,4 +1,4 @@
-"use client"
+﻿"use client"
 
 import * as React from "react"
 import { useSearchParams } from "next/navigation"
@@ -46,6 +46,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet"
 import { Textarea } from "@/components/ui/textarea"
+import { WaiterSwitch } from "@/components/waiter-switch"
 import { useApi } from "@/hooks/use-api"
 import { api } from "@/lib/api"
 import type {
@@ -103,7 +104,7 @@ export default function PosPage() {
 function PosPageInner() {
   const searchParams = useSearchParams()
   const { user } = useAuth()
-  const { withAuth } = useApi()
+  const { token, withAuth } = useApi()
 
   const [categories, setCategories] = React.useState<MenuCategory[]>([])
   const [tables, setTables] = React.useState<RestaurantTable[]>([])
@@ -132,6 +133,77 @@ function PosPageInner() {
   const [mobileOrderOpen, setMobileOrderOpen] = React.useState(false)
   const [checkoutOpen, setCheckoutOpen] = React.useState(false)
 
+  type Ticket = {
+    tableId: string
+    orderType: OrderType
+    notes: string
+    cart: CartLine[]
+    orderId?: string
+  }
+  const storageKey = user?.role === "waiter" ? "pos.tickets." + user.id : ""
+  const [parked, setParked] = React.useState<Ticket[]>([])
+  const [loadedKey, setLoadedKey] = React.useState("")
+  const [restoreError, setRestoreError] = React.useState(false)
+
+  const restore = React.useCallback(async (ticket: Ticket) => {
+    const current = ticket.orderId
+      ? await withAuth(token => api.orders.get(token, ticket.orderId!))
+      : null
+    if (current && current.serverId !== user?.id) throw new Error("Ticket belongs to another waiter")
+    setOrder(current)
+    setOrderType(ticket.orderType)
+    setTableId(ticket.tableId)
+    setNotes(ticket.notes)
+    setCart(current ? [] : ticket.cart)
+    setDiscountPercent("")
+    setPayAmount("")
+    setTipAmount("0")
+    setCardLast4("")
+  }, [withAuth, user?.id])
+
+  React.useEffect(() => {
+    if (!storageKey) return
+    const saved = sessionStorage.getItem(storageKey)
+    async function loadTickets() {
+      if (saved) {
+        const data: { active: Ticket; parked: Ticket[] } = JSON.parse(saved)
+        const requested = searchParams.get("tableId")
+        if (requested && requested !== data.active.tableId) {
+          const match = data.parked.find(t => t.tableId === requested)
+          setParked([...data.parked.filter(t => t !== match),
+            ...(data.active.cart.length || data.active.notes || data.active.orderId ? [data.active] : [])])
+          await restore(match ?? { tableId: requested, orderType: "dine_in", notes: "", cart: [] })
+        } else {
+          setParked(data.parked)
+          await restore(data.active)
+        }
+      }
+      setLoadedKey(storageKey)
+    }
+    loadTickets().catch(() => setRestoreError(true))
+  }, [storageKey, restore, searchParams])
+
+  React.useEffect(() => {
+    if (!storageKey || loadedKey !== storageKey) return
+    const active = { tableId, orderType, notes, cart, orderId: order?.id }
+    sessionStorage.setItem(storageKey, JSON.stringify({ active, parked }))
+  }, [storageKey, loadedKey, tableId, orderType, notes, cart, order?.id, parked])
+
+  async function changeTicket(next?: Ticket) {
+    setBusy(true)
+    try {
+      const remaining = parked.filter(t => t !== next)
+      if (order || cart.length || notes) {
+        remaining.push({ tableId, orderType, cart, notes, orderId: order?.id })
+      }
+      await restore(next ?? { tableId: "", orderType: "dine_in", cart: [], notes: "" })
+      setParked(remaining)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not resume ticket")
+    } finally {
+      setBusy(false)
+    }
+  }
   const waiterFloatMode = orderFlowMode === "waiter_float"
 
   React.useEffect(() => {
@@ -554,8 +626,35 @@ function PosPageInner() {
       order.status !== "cancelled" &&
       order.paymentStatus !== "paid")
 
+  const tablePicker = orderType === "dine_in" ? (
+          <div className="flex items-center gap-3">
+            <Label className="text-xs font-medium text-[#082B60]">Table</Label>
+            <Select
+              value={tableId || null}
+              onValueChange={(v: string | null) => setTableId(v ?? "")}
+              disabled={Boolean(order)}
+              items={tables.map((t) => ({
+                value: t.id,
+                label: `${t.name} · ${t.status}`,
+              }))}
+            >
+              <SelectTrigger className="h-11 min-w-0 flex-1 rounded-xl border bg-card shadow-sm dark:border dark:border-border dark:bg-card">
+                <SelectValue placeholder="Select table" />
+              </SelectTrigger>
+              <SelectContent>
+                {tables.map((t) => (
+                  <SelectItem key={t.id} value={t.id}>
+                    {t.name} · {t.status}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        ) : null
+
   const orderPanel = (
     <OrderPanel
+      tablePicker={tablePicker}
       userName={user?.name ?? "Staff"}
       order={order}
       orderType={orderType}
@@ -594,15 +693,35 @@ function PosPageInner() {
     />
   )
 
+  if (storageKey && loadedKey !== storageKey) {
+    return <div className="p-6">{restoreError ? <>
+      <p>Unable to restore ticket.</p>
+      <Button onClick={() => window.location.reload()}>Retry</Button>
+      {token && user && <WaiterSwitch name={user.name} token={token} disabled={false} />}
+    </> : "Restoring tickets…"}</div>
+  }
+
   const ActiveTypeIcon =
     ORDER_TYPES.find((t) => t.value === (order?.type ?? orderType))?.icon ??
     UtensilsCrossedIcon
 
   return (
-    <div className="relative flex flex-1 flex-col bg-[#F3F4F6] dark:bg-transparent lg:flex-row lg:bg-transparent">
-      <section className="flex min-w-0 flex-1 flex-col gap-3 p-3 pb-24 sm:gap-4 sm:p-4 lg:p-6 lg:pb-6">
+    <div className="pos-workspace">
+      <section className="pos-catalog">
+        {user?.role === "waiter" && token && <details className="pos-tools"><summary>Waiter & tickets ({parked.length})</summary>
+          <WaiterSwitch token={token} name={user.name} disabled={busy} />
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" disabled={busy || !(order || cart.length || notes)}
+              onClick={() => changeTicket()}>Park ticket</Button>
+            {parked.map((t, i) => (
+              <Button key={i} variant="secondary" disabled={busy} onClick={() => changeTicket(t)}>
+                Resume {tables.find(table => table.id === t.tableId)?.name || orderTypeLabel(t.orderType)} · {i + 1}
+              </Button>
+            ))}
+          </div>
+        </details>}
         {canUseCash(user) ? (
-          <div className="hidden flex-wrap items-center gap-2 rounded-xl border border-[#d7e3f2] bg-white px-3 py-2 text-xs lg:flex dark:bg-card">
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#d7e3f2] bg-white px-3 py-2 text-xs lg:flex dark:bg-card">
             <span className="font-medium text-[#082B60]">
               Cash {cashSession ? "open" : "closed"}
             </span>
@@ -655,7 +774,7 @@ function PosPageInner() {
         ) : null}
 
         {/* Desktop: search first (tablet/desktop mock) */}
-        <div className="relative hidden lg:block">
+        <div className="pos-search relative hidden md:block">
           <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             className="h-11 rounded-xl border-0 bg-white pl-9 shadow-sm dark:border dark:border-border dark:bg-card"
@@ -666,7 +785,7 @@ function PosPageInner() {
         </div>
 
         {/* Mobile order context strip */}
-        <div className="flex items-center gap-3 overflow-x-auto rounded-2xl bg-white px-3 py-2.5 shadow-sm lg:hidden dark:bg-card">
+        <div className="flex items-center gap-3 overflow-x-auto rounded-2xl bg-white px-3 py-2.5 shadow-sm md:hidden dark:bg-card">
           <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-[#061B3B]">
             <ReceiptIcon className="size-3.5 text-[#FF7900]" />
             {order?.orderNumber ?? "New order"}
@@ -681,13 +800,14 @@ function PosPageInner() {
           </span>
         </div>
 
-        <div className="grid grid-cols-3 gap-2">
+        <div className="pos-types grid grid-cols-3 gap-2">
           {ORDER_TYPES.map(({ value, label, icon: Icon }) => {
             const active = orderType === value
             return (
               <button
                 key={value}
                 type="button"
+                aria-pressed={active}
                 disabled={Boolean(order)}
                 onClick={() => setOrderType(value)}
                 className={cn(
@@ -705,34 +825,10 @@ function PosPageInner() {
           })}
         </div>
 
-        {orderType === "dine_in" ? (
-          <div className="space-y-1.5 lg:max-w-sm">
-            <Label className="text-xs font-medium text-[#082B60]">Table</Label>
-            <Select
-              value={tableId || null}
-              onValueChange={(v: string | null) => setTableId(v ?? "")}
-              disabled={Boolean(order)}
-              items={tables.map((t) => ({
-                value: t.id,
-                label: `${t.name} · ${t.status}`,
-              }))}
-            >
-              <SelectTrigger className="h-11 w-full rounded-2xl border-0 bg-white shadow-sm dark:border dark:border-border dark:bg-card">
-                <SelectValue placeholder="Select table" />
-              </SelectTrigger>
-              <SelectContent>
-                {tables.map((t) => (
-                  <SelectItem key={t.id} value={t.id}>
-                    {t.name} · {t.status}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        ) : null}
+        <div className="md:hidden">{tablePicker}</div>
 
         {/* Mobile search (after table, per mobile mock) */}
-        <div className="relative lg:hidden">
+        <div className="relative md:hidden">
           <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             className="h-11 rounded-2xl border-0 bg-white pl-9 shadow-sm dark:border dark:border-border dark:bg-card"
@@ -742,7 +838,7 @@ function PosPageInner() {
           />
         </div>
 
-        <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="pos-categories -mx-1 flex gap-2 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <CategoryPill
             active={activeCategory === "all"}
             onClick={() => setActiveCategory("all")}
@@ -760,7 +856,7 @@ function PosPageInner() {
           ))}
         </div>
 
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-3 2xl:grid-cols-4">
+        <div className="pos-products">
           {filteredItems.map((item) => (
             <article
               key={item.id}
@@ -769,11 +865,11 @@ function PosPageInner() {
               <MenuItemImage
                 src={item.imageUrl}
                 alt={item.name}
-                className="aspect-[5/4] w-full"
+                className="pos-photo w-full"
               />
-              <div className="flex items-end justify-between gap-2 p-3 pt-2.5">
+              <div className="flex items-center justify-between gap-1 p-2 sm:p-3">
                 <div className="min-w-0">
-                  <p className="line-clamp-1 text-sm font-bold text-[#111827]">
+                  <p className="line-clamp-2 break-words text-sm font-bold text-[#111827]">
                     {item.name}
                   </p>
                   <p className="mt-0.5 text-sm font-bold tabular-nums text-[#FF7900]">
@@ -799,21 +895,21 @@ function PosPageInner() {
         </div>
       </section>
 
-      <aside className="hidden w-[380px] shrink-0 border-l border-[#d7e3f2] bg-white lg:flex lg:sticky lg:top-[var(--header-height)] lg:h-[calc(100dvh-var(--header-height))] lg:flex-col xl:w-[420px] dark:bg-card">
+      <aside className="pos-ticket">
         {orderPanel}
       </aside>
 
       {(cartCount > 0 || order) && (
         <div
           className={cn(
-            "fixed inset-x-3 z-40 lg:hidden",
+            "fixed inset-x-3 z-40 md:hidden",
             MOBILE_CART_BAR_BOTTOM
           )}
         >
           <button
             type="button"
             onClick={() => setMobileOrderOpen(true)}
-            className="flex w-full items-center gap-3 rounded-2xl bg-[#111827] px-4 py-3.5 text-white shadow-2xl"
+            className="pos-cart flex w-full items-center gap-2 rounded-2xl bg-[#12283e] px-4 py-3.5 text-white shadow-2xl"
           >
             <ShoppingBagIcon className="size-5 shrink-0 text-white/90" />
             <span className="min-w-0 truncate text-sm font-medium text-white/90">
@@ -840,7 +936,7 @@ function PosPageInner() {
           <SheetHeader className="sr-only">
             <SheetTitle>Current order</SheetTitle>
           </SheetHeader>
-          <div className="flex max-h-[90dvh] flex-col overflow-hidden">
+          <div className="flex h-[88dvh] flex-col overflow-hidden">
             {orderPanel}
           </div>
         </SheetContent>
@@ -949,6 +1045,7 @@ function CategoryPill({
     <button
       type="button"
       onClick={onClick}
+      aria-pressed={active}
       className={cn(
         "shrink-0 rounded-full px-4 py-2 text-sm font-semibold shadow-sm transition-colors",
         active
@@ -962,6 +1059,7 @@ function CategoryPill({
 }
 
 function OrderPanel({
+  tablePicker,
   userName,
   order,
   orderType,
@@ -992,6 +1090,7 @@ function OrderPanel({
   canPay,
   showMarkServed,
 }: {
+  tablePicker: React.ReactNode
   userName: string
   order: Order | null
   orderType: OrderType
@@ -1027,7 +1126,7 @@ function OrderPanel({
     ORDER_TYPES.find((t) => t.value === type)?.icon ?? UtensilsCrossedIcon
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-white dark:bg-card">
+    <div className="ticket-body flex h-full min-h-0 flex-col bg-white dark:bg-card">
       <div className="flex items-center justify-between gap-3 px-4 pt-4 pb-2">
         <p className="text-xl font-bold text-[#111827]">
           {order?.orderNumber ?? "New order"}
@@ -1060,6 +1159,7 @@ function OrderPanel({
         ) : null}
       </div>
 
+      {tablePicker && <div className="hidden px-4 pb-2 md:block">{tablePicker}</div>}
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4">
         {!order && cart.length === 0 ? (
           <p className="py-8 text-center text-sm text-muted-foreground">
@@ -1071,7 +1171,7 @@ function OrderPanel({
           ? cart.map((line) => (
               <div
                 key={line.menuItemId}
-                className="flex items-center gap-3"
+                className="ticket-line flex items-center gap-2"
               >
                 <MenuItemImage
                   src={line.imageUrl}
@@ -1182,7 +1282,7 @@ function OrderPanel({
           </p>
         ) : null}
 
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-[2fr_3fr] gap-2">
           <Button
             variant="outline"
             className="h-11"
@@ -1258,3 +1358,5 @@ function Row({
     </div>
   )
 }
+
+

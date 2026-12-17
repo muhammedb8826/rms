@@ -64,20 +64,6 @@ type NavItem = {
 
 const NAV_ITEMS: NavItem[] = [
   {
-    title: "Dashboard",
-    url: "/dashboard",
-    icon: <LayoutDashboardIcon />,
-    visible: (u) => canViewDashboard(u) || hasRole(u, MANAGEMENT_ROLES),
-    group: "ops",
-  },
-  {
-    title: "Floor",
-    url: "/floor",
-    icon: <SquareMenuIcon />,
-    visible: (u) => hasRole(u, POS_ROLES),
-    group: "ops",
-  },
-  {
     title: "POS",
     url: "/pos",
     icon: <UtensilsCrossedIcon />,
@@ -92,10 +78,24 @@ const NAV_ITEMS: NavItem[] = [
     group: "ops",
   },
   {
+    title: "Tables",
+    url: "/floor",
+    icon: <SquareMenuIcon />,
+    visible: (u) => hasRole(u, POS_ROLES),
+    group: "ops",
+  },
+  {
     title: "Kitchen",
     url: "/kds",
     icon: <ChefHatIcon />,
     visible: (u) => hasRole(u, KDS_ROLES),
+    group: "ops",
+  },
+  {
+    title: "Dashboard",
+    url: "/dashboard",
+    icon: <LayoutDashboardIcon />,
+    visible: (u) => canViewDashboard(u) || hasRole(u, MANAGEMENT_ROLES),
     group: "ops",
   },
   {
@@ -212,15 +212,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <SidebarProvider
+    <SidebarProvider className="rms-shell"
       style={
         {
-          "--sidebar-width": "17.5rem",
+          "--sidebar-width": "clamp(13rem, 15vw, 16rem)",
           "--header-height": "3.5rem",
         } as React.CSSProperties
       }
     >
-      <Sidebar collapsible="offcanvas" variant="inset">
+      <Sidebar collapsible="offcanvas" variant="sidebar">
         <SidebarHeader className="border-b border-sidebar-border/80">
           <SidebarMenu>
             <SidebarMenuItem>
@@ -228,16 +228,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 className="h-12 data-[slot=sidebar-menu-button]:p-2!"
                 render={<Link href="/dashboard" />}
               >
-                <span className="flex size-8 items-center justify-center rounded-lg bg-[#FF7900] text-white">
-                  <UtensilsCrossedIcon className="size-4" />
+                <span aria-hidden className="q-mark">
                 </span>
                 <span className="flex flex-col items-start leading-tight">
                   <span className="font-heading text-sm font-semibold tracking-tight">
                     Qenenia RMS
                   </span>
-                  <span className="text-[10px] uppercase tracking-[0.14em] text-sidebar-foreground/60">
-                    Restaurant OS
-                  </span>
+                  
                 </span>
               </SidebarMenuButton>
             </SidebarMenuItem>
@@ -265,7 +262,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                             active &&
                               "bg-sidebar-accent text-sidebar-accent-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-1 before:rounded-full before:bg-[#FF7900]"
                           )}
-                          render={<Link href={item.url} />}
+                          aria-label={item.title} render={<Link href={item.url} />}
                         >
                           {item.icon}
                           <span>{item.title}</span>
@@ -292,12 +289,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           />
         </SidebarFooter>
       </Sidebar>
-      <SidebarInset className="bg-[#F3F4F6] max-lg:h-svh max-lg:max-h-svh max-lg:overflow-hidden dark:bg-workspace">
+      <SidebarInset className="min-w-0 h-dvh overflow-hidden bg-workspace dark:bg-workspace">
         {useOpsMobileChrome ? <MobileOpsHeader /> : null}
         <header
           className={cn(
             "sticky top-0 z-20 flex h-(--header-height) shrink-0 items-center gap-2 border-b border-border/70 bg-card/90 backdrop-blur supports-backdrop-filter:bg-card/75",
-            useOpsMobileChrome && "hidden lg:flex"
+            useOpsMobileChrome && "hidden"
           )}
         >
           <div className="flex w-full items-center gap-2 px-3 sm:px-4 lg:px-6">
@@ -320,10 +317,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </Badge>
           </div>
         </header>
-        <div className="q-fade-in flex min-h-0 flex-1 flex-col overflow-auto">
+        <div className="rms-content flex min-w-0 min-h-0 flex-1 flex-col overflow-auto">
           {children}
         </div>
-        <MobileBottomNav />
+        {hasRole(user, POS_ROLES) && <MobileBottomNav />}
       </SidebarInset>
     </SidebarProvider>
   )
