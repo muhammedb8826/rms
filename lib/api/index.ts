@@ -86,6 +86,8 @@ export const api = {
         isActive: boolean
         hourlyRate: number
         name: string
+        email: string
+        password: string
         phone: string | null
         avatarUrl: string | null
         address: string | null

@@ -306,7 +306,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             />
             <div className="min-w-0 flex-1">
               <h1 className="font-heading truncate text-base font-semibold tracking-tight text-foreground">
-                {TITLES[pathname] ?? "Qenenia RMS"}
+                {pathname.match(/^\/staff\/[^/]+\/edit$/)
+                  ? "Edit employee"
+                  : (TITLES[pathname] ?? "Qenenia RMS")}
               </h1>
             </div>
             <ThemeToggle />

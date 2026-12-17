@@ -1,10 +1,9 @@
-"use client"
+﻿"use client"
 
 import * as React from "react"
 import Link from "next/link"
 import {
   BadgeCheck,
-  Search,
   Pencil,
   CalendarClock,
   Clock3,
@@ -26,7 +25,6 @@ import { api } from "@/lib/api"
 import type {
   Attendance,
   PayrollReport,
-  PermissionDefinition,
   Role,
   Shift,
   User,
@@ -34,15 +32,6 @@ import type {
 import { money, num } from "@/lib/format"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Checkbox } from "@/components/ui/checkbox"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -120,13 +109,10 @@ export default function StaffPage() {
   const [notes, setNotes] = React.useState("")
   const [busy, setBusy] = React.useState(false)
   const [tab, setTab] = React.useState("team")
-  const [catalog, setCatalog] = React.useState<PermissionDefinition[]>([])
 
   const [query, setQuery] = React.useState("")
   const [roleFilter, setRoleFilter] = React.useState("all")
   const [status, setStatus] = React.useState("all")
-  const [editing, setEditing] = React.useState<User | null>(null)
-  const [accessQuery, setAccessQuery] = React.useState("")
   const [loading, setLoading] = React.useState(true)
   const [failed, setFailed] = React.useState(false)
   const request = React.useRef(0)
@@ -140,10 +126,9 @@ export default function StaffPage() {
           api.staff.shifts(token),
           api.staff.attendance(token),
           api.staff.payroll(token, startOfMonthIso(), nowIso()),
-          api.permissions.catalog(token),
         ])
       )
-        .then(([users, shifts, attendance, report, permissions]) => {
+        .then(([users, shifts, attendance, report]) => {
           if (signal?.aborted || id !== request.current) return
           setEmployees(users)
           setEmployeeId((id) =>
@@ -152,7 +137,6 @@ export default function StaffPage() {
           setShifts(shifts)
           setAttendance(attendance)
           setPayroll(report)
-          setCatalog(permissions)
           setFailed(false)
         })
         .catch((error) => {
@@ -189,76 +173,10 @@ export default function StaffPage() {
           ? clockedIn.has(emp.id)
           : emp.isActive === (status === "active")))
   )
-  const original = employees.find((emp) => emp.id === editing?.id)
-  const roleChanged = editing?.role !== original?.role
   function resetFilters() {
     setQuery("")
     setRoleFilter("all")
     setStatus("all")
-  }
-
-  const catalogByModule = React.useMemo(() => {
-    const groups = new Map<string, PermissionDefinition[]>()
-    for (const perm of catalog) {
-      if (
-        ![perm.name, perm.code, perm.module].some((v) =>
-          v.toLowerCase().includes(accessQuery.trim().toLowerCase())
-        )
-      )
-        continue
-      const list = groups.get(perm.module) ?? []
-      list.push(perm)
-      groups.set(perm.module, list)
-    }
-    return [...groups.entries()]
-  }, [catalog, accessQuery])
-
-  async function saveEmployee(event: React.FormEvent) {
-    event.preventDefault()
-    if (!editing || !original || busy) return
-    if (!editing.name.trim()) {
-      toast.error("Name is required")
-      return
-    }
-    setBusy(true)
-    try {
-      const permissionsChanged =
-        !!editing.permissions &&
-        (editing.permissions.length !== original.permissions?.length ||
-          editing.permissions.some(
-            (code) => !original.permissions?.includes(code)
-          ))
-      const updated = await withAuth((token) =>
-        api.users.updatePermissions(token, editing.id, {
-          ...(roleChanged
-            ? { role: editing.role }
-            : permissionsChanged
-              ? { permissionCodes: editing.permissions }
-              : {}),
-          ...(editing.isActive !== original.isActive
-            ? { isActive: editing.isActive }
-            : {}),
-          ...(editing.name.trim() !== original.name
-            ? { name: editing.name.trim() }
-            : {}),
-          ...(editing.phone !== original.phone
-            ? { phone: editing.phone ?? null }
-            : {}),
-        })
-      )
-      setEmployees((list) =>
-        list.map((emp) => (emp.id === updated.id ? updated : emp))
-      )
-      setEditing(null)
-      toast.success("Staff account updated")
-      await load()
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Could not save changes"
-      )
-    } finally {
-      setBusy(false)
-    }
   }
 
   async function createShift(e: React.FormEvent) {
@@ -542,10 +460,8 @@ export default function StaffPage() {
                     <Button
                       aria-label={"Edit " + emp.name}
                       variant="outline"
-                      onClick={() => {
-                        setEditing(emp)
-                        setAccessQuery("")
-                      }}
+                      nativeButton={false}
+                      render={<Link href={`/staff/${emp.id}/edit`} />}
                     >
                       <Pencil className="size-4" /> Edit
                     </Button>
@@ -572,166 +488,6 @@ export default function StaffPage() {
                 </p>
               )}
             </div>
-            <Dialog
-              open={!!editing}
-              onOpenChange={(open) => {
-                if (!open && !busy) setEditing(null)
-              }}
-            >
-              {editing && (
-                <DialogContent className="staff-editor">
-                  <DialogHeader>
-                    <DialogTitle>Edit {editing.name}</DialogTitle>
-                    <DialogDescription>{editing.email}</DialogDescription>
-                  </DialogHeader>
-                  <form onSubmit={saveEmployee} className="space-y-4">
-                    <fieldset disabled={busy} className="min-w-0 space-y-4">
-                      <label className="space-y-2">
-                        Full name
-                        <Input
-                          required
-                          value={editing.name}
-                          onChange={(e) =>
-                            setEditing({
-                              ...editing,
-                              name: e.target.value,
-                            })
-                          }
-                        />
-                      </label>
-                      <div className="grid grid-cols-2 gap-3">
-                        <label className="space-y-2">
-                          Role
-                          <select
-                            className="block w-full"
-                            value={editing.role}
-                            onChange={(e) =>
-                              setEditing({
-                                ...editing,
-                                role: e.target.value as Role,
-                              })
-                            }
-                          >
-                            {ROLES.map((role) => (
-                              <option key={role} value={role}>
-                                {ROLE_LABEL[role]}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        <label className="space-y-2">
-                          Phone
-                          <Input
-                            value={editing.phone ?? ""}
-                            onChange={(e) =>
-                              setEditing({
-                                ...editing,
-                                phone: e.target.value,
-                              })
-                            }
-                            placeholder="+251…"
-                          />
-                        </label>
-                      </div>
-                      <label className="flex items-center gap-3 rounded-xl border p-3">
-                        <Checkbox
-                          checked={editing.isActive}
-                          onCheckedChange={(checked) =>
-                            setEditing({ ...editing, isActive: !!checked })
-                          }
-                        />
-                        Account active
-                      </label>
-                      {roleChanged ? (
-                        <p className="rounded-xl bg-muted p-3 text-sm">
-                          Saving a new role replaces custom permissions with the
-                          defaults for {ROLE_LABEL[editing.role]}. Reopen this
-                          account to customize them.
-                        </p>
-                      ) : editing.role === "owner" ? (
-                        <p>Owners always have full access.</p>
-                      ) : (
-                        <div className="space-y-2">
-                          <h3 className="font-semibold">Permissions</h3>
-                          {!editing.permissions?.length && (
-                            <p className="text-sm text-muted-foreground">
-                              With no overrides selected, this account uses the
-                              default permissions for its role.
-                            </p>
-                          )}
-                          <div className="relative">
-                            <Search className="absolute left-3 top-3 size-4 text-muted-foreground" />
-                            <Input
-                              type="search"
-                              aria-label="Find permissions"
-                              placeholder="Find permissions"
-                              className="pl-9"
-                              value={accessQuery}
-                              onChange={(e) => setAccessQuery(e.target.value)}
-                            />
-                          </div>
-                          {catalogByModule.map(([module, perms]) => (
-                            <details
-                              className="rounded-xl border px-3"
-                              key={module}
-                              open={accessQuery.trim() ? true : undefined}
-                            >
-                              <summary className="cursor-pointer py-3 font-medium capitalize">
-                                {module.replaceAll("_", " ")} -{" "}
-                                {
-                                  perms.filter((p) =>
-                                    editing.permissions?.includes(p.code)
-                                  ).length
-                                }
-                                /{perms.length}
-                              </summary>
-                              {perms.map((perm) => (
-                                <label
-                                  className="flex items-center gap-3 border-t py-3"
-                                  key={perm.code}
-                                >
-                                  <Checkbox
-                                    checked={
-                                      !!editing.permissions?.includes(perm.code)
-                                    }
-                                    onCheckedChange={(checked) => {
-                                      const codes = new Set(editing.permissions)
-                                      if (checked) codes.add(perm.code)
-                                      else codes.delete(perm.code)
-                                      setEditing({
-                                        ...editing,
-                                        permissions: [...codes],
-                                      })
-                                    }}
-                                  />
-                                  {perm.name}
-                                </label>
-                              ))}
-                            </details>
-                          ))}
-                          {!catalogByModule.length && (
-                            <p>No permissions found.</p>
-                          )}
-                        </div>
-                      )}
-                    </fieldset>
-                    <DialogFooter className="sticky bottom-0 bg-popover py-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        disabled={busy}
-                        onClick={() => setEditing(null)}
-                      >
-                        Cancel
-                      </Button>
-                      <Button type="submit" disabled={busy}>
-                        {busy ? "Saving..." : "Save changes"}
-                      </Button>
-                    </DialogFooter>
-                  </form>
-                </DialogContent>
-              )}
-            </Dialog>
           </section>
         </TabsContent>
 
