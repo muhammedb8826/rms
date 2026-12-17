@@ -4,6 +4,7 @@ import type {
   AuthResponse,
   CashSession,
   CreateOrderPayload,
+  CreateStaffPayload,
   Customer,
   DashboardAnalytics,
   Ingredient,
@@ -71,16 +72,7 @@ export const api = {
     },
     get: (token: string, id: string) =>
       apiRequest<User>(`/users/${id}`, { token }),
-    create: (
-      token: string,
-      body: {
-        name: string
-        email: string
-        password: string
-        role?: Role
-        hourlyRate?: number
-      }
-    ) =>
+    create: (token: string, body: CreateStaffPayload) =>
       apiRequest<User>("/users", { method: "POST", token, body }),
     updatePermissions: (
       token: string,
@@ -93,6 +85,14 @@ export const api = {
         canViewSensitiveReports: boolean
         isActive: boolean
         hourlyRate: number
+        name: string
+        phone: string | null
+        avatarUrl: string | null
+        address: string | null
+        hireDate: string | null
+        employmentType: string | null
+        notes: string | null
+        assignedTableIds: string[] | null
       }>
     ) =>
       apiRequest<User>(`/users/${id}/permissions`, {

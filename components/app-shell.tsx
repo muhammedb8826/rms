@@ -168,6 +168,7 @@ const TITLES: Record<string, string> = {
   "/customers": "Customers",
   "/reservations": "Reservations",
   "/staff": "Staff",
+  "/staff/new": "Add employee",
   "/settings": "Settings",
 }
 

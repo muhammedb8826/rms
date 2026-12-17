@@ -90,9 +90,38 @@ export interface AuthResponse {
 export interface User extends AuthUser {
   hourlyRate: string | number
   isActive: boolean
+  phone?: string | null
+  avatarUrl?: string | null
+  address?: string | null
+  hireDate?: string | null
+  employmentType?: string | null
+  notes?: string | null
+  assignedTableIds?: string[] | null
   createdAt: string
   updatedAt?: string
   passwordHash?: string
+}
+
+export type EmploymentType = "full_time" | "part_time" | "contract" | "temporary"
+
+export interface CreateStaffPayload {
+  name: string
+  email: string
+  password: string
+  role?: Role
+  phone?: string
+  avatarUrl?: string
+  address?: string
+  hireDate?: string
+  employmentType?: string
+  notes?: string
+  assignedTableIds?: string[]
+  permissionCodes?: string[]
+  firstShift?: {
+    startTime: string
+    endTime: string
+    notes?: string
+  }
 }
 
 export interface MenuItem {

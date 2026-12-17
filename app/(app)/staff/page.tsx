@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 import {
   BadgeCheck,
   Search,
@@ -15,6 +16,8 @@ import {
   Wallet,
 } from "lucide-react"
 import { toast } from "sonner"
+
+import { MenuItemImage } from "@/components/menu-item-image"
 
 import { PageToolbar } from "@/components/page"
 import { useAuth } from "@/components/auth-provider"
@@ -117,15 +120,7 @@ export default function StaffPage() {
   const [notes, setNotes] = React.useState("")
   const [busy, setBusy] = React.useState(false)
   const [tab, setTab] = React.useState("team")
-  const [createOpen, setCreateOpen] = React.useState(false)
   const [catalog, setCatalog] = React.useState<PermissionDefinition[]>([])
-  const [newStaff, setNewStaff] = React.useState({
-    name: "",
-    email: "",
-    password: "",
-    role: "waiter" as Role,
-    hourlyRate: "12",
-  })
 
   const [query, setQuery] = React.useState("")
   const [roleFilter, setRoleFilter] = React.useState("all")
@@ -221,6 +216,10 @@ export default function StaffPage() {
   async function saveEmployee(event: React.FormEvent) {
     event.preventDefault()
     if (!editing || !original || busy) return
+    if (!editing.name.trim()) {
+      toast.error("Name is required")
+      return
+    }
     setBusy(true)
     try {
       const permissionsChanged =
@@ -239,8 +238,11 @@ export default function StaffPage() {
           ...(editing.isActive !== original.isActive
             ? { isActive: editing.isActive }
             : {}),
-          ...(Number(editing.hourlyRate) !== Number(original.hourlyRate)
-            ? { hourlyRate: Number(editing.hourlyRate) }
+          ...(editing.name.trim() !== original.name
+            ? { name: editing.name.trim() }
+            : {}),
+          ...(editing.phone !== original.phone
+            ? { phone: editing.phone ?? null }
             : {}),
         })
       )
@@ -254,37 +256,6 @@ export default function StaffPage() {
       toast.error(
         error instanceof Error ? error.message : "Could not save changes"
       )
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function createStaff(e: React.FormEvent) {
-    e.preventDefault()
-    setBusy(true)
-    try {
-      await withAuth((token) =>
-        api.users.create(token, {
-          name: newStaff.name,
-          email: newStaff.email,
-          password: newStaff.password,
-          role: newStaff.role,
-          hourlyRate: Number(newStaff.hourlyRate) || undefined,
-        })
-      )
-      toast.success(`Created ${newStaff.name}`)
-      setNewStaff({
-        name: "",
-        email: "",
-        password: "",
-        role: "waiter",
-        hourlyRate: "12",
-      })
-      setCreateOpen(false)
-      resetFilters()
-      await load()
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Create failed")
     } finally {
       setBusy(false)
     }
@@ -371,7 +342,7 @@ export default function StaffPage() {
             Staff
           </h1>
           <p className="max-w-xl text-sm text-muted-foreground">
-            Manage team accounts, permissions, shifts, and month-to-date pay.
+            Manage team accounts, permissions, shifts, and attendance.
           </p>
         </div>
 
@@ -481,122 +452,18 @@ export default function StaffPage() {
               <SectionTitle
                 icon={<Shield className="size-4" />}
                 title="Directory"
-                subtitle="Roles, rates, and access permissions."
+                subtitle="Roles and access permissions."
                 inline
               />
               <Button
-                type="button"
-                onClick={() => setCreateOpen(true)}
+                nativeButton={false}
+                render={<Link href="/staff/new" />}
                 className="q-press gap-2 bg-[#FF7900] text-white hover:bg-[#e56d00]"
               >
                 <Plus className="size-4" />
                 Add member
               </Button>
             </div>
-
-            <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-              <DialogContent className="staff-editor max-w-md">
-                <DialogHeader>
-                  <DialogTitle>Add team member</DialogTitle>
-                  <DialogDescription>
-                    Create a login with role and hourly rate. They can sign in
-                    right away.
-                  </DialogDescription>
-                </DialogHeader>
-                <form onSubmit={createStaff} className="grid gap-3">
-                  <Field label="Name">
-                    <Input
-                      required
-                      autoFocus
-                      value={newStaff.name}
-                      onChange={(e) =>
-                        setNewStaff((s) => ({ ...s, name: e.target.value }))
-                      }
-                    />
-                  </Field>
-                  <Field label="Email">
-                    <Input
-                      type="email"
-                      required
-                      value={newStaff.email}
-                      onChange={(e) =>
-                        setNewStaff((s) => ({ ...s, email: e.target.value }))
-                      }
-                    />
-                  </Field>
-                  <Field label="Password">
-                    <Input
-                      type="password"
-                      required
-                      minLength={6}
-                      value={newStaff.password}
-                      onChange={(e) =>
-                        setNewStaff((s) => ({
-                          ...s,
-                          password: e.target.value,
-                        }))
-                      }
-                    />
-                  </Field>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <Field label="Role">
-                      <Select
-                        value={newStaff.role}
-                        onValueChange={(v: string | null) => {
-                          if (v) setNewStaff((s) => ({ ...s, role: v as Role }))
-                        }}
-                        items={ROLES.map((role) => ({
-                          value: role,
-                          label: ROLE_LABEL[role],
-                        }))}
-                      >
-                        <SelectTrigger className="w-full">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {ROLES.map((role) => (
-                            <SelectItem key={role} value={role}>
-                              {ROLE_LABEL[role]}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </Field>
-                    <Field label="Hourly rate">
-                      <Input
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={newStaff.hourlyRate}
-                        onChange={(e) =>
-                          setNewStaff((s) => ({
-                            ...s,
-                            hourlyRate: e.target.value,
-                          }))
-                        }
-                      />
-                    </Field>
-                  </div>
-                  <DialogFooter className="mt-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={busy}
-                      onClick={() => setCreateOpen(false)}
-                    >
-                      Cancel
-                    </Button>
-                    <Button
-                      type="submit"
-                      disabled={busy}
-                      className="bg-[#FF7900] text-white hover:bg-[#e56d00]"
-                    >
-                      Create account
-                    </Button>
-                  </DialogFooter>
-                </form>
-              </DialogContent>
-            </Dialog>
 
             <PageToolbar
               search={{
@@ -650,14 +517,27 @@ export default function StaffPage() {
                   className="staff-member q-surface space-y-3 p-4"
                 >
                   <div className="flex items-center gap-3">
-                    <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[#132740] font-bold text-white">
-                      {initials(emp.name)}
-                    </span>
+                    {emp.avatarUrl ? (
+                      <MenuItemImage
+                        src={emp.avatarUrl}
+                        alt={emp.name}
+                        className="size-11 shrink-0 rounded-full"
+                      />
+                    ) : (
+                      <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[#132740] font-bold text-white">
+                        {initials(emp.name)}
+                      </span>
+                    )}
                     <div className="min-w-0 flex-1">
                       <h3 className="break-words font-semibold">{emp.name}</h3>
                       <p className="break-all text-xs text-muted-foreground">
                         {emp.email}
                       </p>
+                      {emp.phone ? (
+                        <p className="text-xs text-muted-foreground">
+                          {emp.phone}
+                        </p>
+                      ) : null}
                     </div>
                     <Button
                       aria-label={"Edit " + emp.name}
@@ -681,9 +561,6 @@ export default function StaffPage() {
                           ? "On duty"
                           : "Active"}
                     </span>
-                    <strong className="ml-auto">
-                      {money(emp.hourlyRate)}/hr
-                    </strong>
                   </div>
                 </article>
               ))}
@@ -709,6 +586,19 @@ export default function StaffPage() {
                   </DialogHeader>
                   <form onSubmit={saveEmployee} className="space-y-4">
                     <fieldset disabled={busy} className="min-w-0 space-y-4">
+                      <label className="space-y-2">
+                        Full name
+                        <Input
+                          required
+                          value={editing.name}
+                          onChange={(e) =>
+                            setEditing({
+                              ...editing,
+                              name: e.target.value,
+                            })
+                          }
+                        />
+                      </label>
                       <div className="grid grid-cols-2 gap-3">
                         <label className="space-y-2">
                           Role
@@ -730,19 +620,16 @@ export default function StaffPage() {
                           </select>
                         </label>
                         <label className="space-y-2">
-                          ETB per hour
+                          Phone
                           <Input
-                            required
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            value={editing.hourlyRate}
+                            value={editing.phone ?? ""}
                             onChange={(e) =>
                               setEditing({
                                 ...editing,
-                                hourlyRate: e.target.value,
+                                phone: e.target.value,
                               })
                             }
+                            placeholder="+251…"
                           />
                         </label>
                       </div>
@@ -1043,7 +930,6 @@ export default function StaffPage() {
                   <TableHeader>
                     <TableRow className="hover:bg-transparent">
                       <TableHead>Employee</TableHead>
-                      <TableHead>Rate</TableHead>
                       <TableHead>Hours</TableHead>
                       <TableHead className="text-right">Gross</TableHead>
                     </TableRow>
@@ -1057,7 +943,6 @@ export default function StaffPage() {
                         <TableCell className="font-medium">
                           {row.name}
                         </TableCell>
-                        <TableCell>{money(row.hourlyRate)}/hr</TableCell>
                         <TableCell>{num(row.hoursWorked).toFixed(2)}</TableCell>
                         <TableCell className="text-right font-semibold tabular-nums text-[#FF7900]">
                           {money(row.grossPay)}
@@ -1067,7 +952,7 @@ export default function StaffPage() {
                     {!payroll || payroll.employees.length === 0 ? (
                       <TableRow>
                         <TableCell
-                          colSpan={4}
+                          colSpan={3}
                           className="py-10 text-center text-muted-foreground"
                         >
                           No payroll data yet.
