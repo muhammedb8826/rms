@@ -3,6 +3,8 @@
 import * as React from "react"
 import {
   BadgeCheck,
+  Search,
+  Pencil,
   CalendarClock,
   Clock3,
   LogIn,
@@ -14,6 +16,7 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 
+import { PageToolbar } from "@/components/page"
 import { useAuth } from "@/components/auth-provider"
 import { useApi } from "@/hooks/use-api"
 import { api } from "@/lib/api"
@@ -76,7 +79,7 @@ const ROLE_LABEL: Record<Role, string> = {
 
 const ROLE_TONE: Record<Role, string> = {
   owner: "border-[#082B60]/30 bg-[#082B60] text-white",
-  manager: "border-[#FF7900]/40 bg-[#FFF3E8] text-[#082B60]",
+  manager: "border-[#FF7900]/40 bg-[#FFF3E8] text-foreground",
   cashier: "border-emerald-500/30 bg-emerald-50 text-emerald-800",
   waiter: "border-sky-500/30 bg-sky-50 text-sky-800",
   chef: "border-violet-500/30 bg-violet-50 text-violet-800",
@@ -124,25 +127,19 @@ export default function StaffPage() {
     hourlyRate: "12",
   })
 
-  const applyStaffData = React.useCallback(
-    (
-      users: User[],
-      shiftList: Shift[],
-      attendanceList: Attendance[],
-      payrollReport: PayrollReport
-    ) => {
-      setEmployees(users)
-      setShifts(shiftList)
-      setAttendance(attendanceList)
-      setPayroll(payrollReport)
-      setEmployeeId((current) => current || users[0]?.id || "")
-    },
-    []
-  )
+  const [query, setQuery] = React.useState("")
+  const [roleFilter, setRoleFilter] = React.useState("all")
+  const [status, setStatus] = React.useState("all")
+  const [editing, setEditing] = React.useState<User | null>(null)
+  const [accessQuery, setAccessQuery] = React.useState("")
+  const [loading, setLoading] = React.useState(true)
+  const [failed, setFailed] = React.useState(false)
+  const request = React.useRef(0)
 
-  const load = React.useCallback(async () => {
-    try {
-      const data = await withAuth(async (token) =>
+  const load = React.useCallback(
+    (signal?: AbortSignal) => {
+      const id = ++request.current
+      return withAuth((token) =>
         Promise.all([
           api.users.list(token),
           api.staff.shifts(token),
@@ -151,64 +148,115 @@ export default function StaffPage() {
           api.permissions.catalog(token),
         ])
       )
-      const [users, shiftList, attendanceList, payrollReport, permissions] =
-        data
-      applyStaffData(users, shiftList, attendanceList, payrollReport)
-      setCatalog(permissions)
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to load")
-    }
-  }, [withAuth, applyStaffData])
+        .then(([users, shifts, attendance, report, permissions]) => {
+          if (signal?.aborted || id !== request.current) return
+          setEmployees(users)
+          setEmployeeId((id) =>
+            users.some((emp) => emp.isActive && emp.id === id) ? id : ""
+          )
+          setShifts(shifts)
+          setAttendance(attendance)
+          setPayroll(report)
+          setCatalog(permissions)
+          setFailed(false)
+        })
+        .catch((error) => {
+          if (signal?.aborted || id !== request.current) return
+          setFailed(true)
+          toast.error(
+            error instanceof Error ? error.message : "Failed to load staff"
+          )
+        })
+        .finally(() => {
+          if (!signal?.aborted && id === request.current) setLoading(false)
+        })
+    },
+    [withAuth]
+  )
 
   React.useEffect(() => {
-    let cancelled = false
-    withAuth(async (token) =>
-      Promise.all([
-        api.users.list(token),
-        api.staff.shifts(token),
-        api.staff.attendance(token),
-        api.staff.payroll(token, startOfMonthIso(), nowIso()),
-        api.permissions.catalog(token),
-      ])
-    )
-      .then((data) => {
-        if (cancelled) return
-        const [users, shiftList, attendanceList, payrollReport, permissions] =
-          data
-        applyStaffData(users, shiftList, attendanceList, payrollReport)
-        setCatalog(permissions)
-      })
-      .catch((error: unknown) => {
-        if (!cancelled) {
-          toast.error(
-            error instanceof Error ? error.message : "Failed to load"
-          )
-        }
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [withAuth, applyStaffData])
+    const controller = new AbortController()
+    void load(controller.signal)
+    return () => controller.abort()
+  }, [load])
+
+  const clockedIn = new Set(
+    attendance.filter((a) => !a.clockOut).map((a) => a.employeeId)
+  )
+  const filtered = employees.filter(
+    (emp) =>
+      [emp.name, emp.email].some((value) =>
+        value.toLowerCase().includes(query.trim().toLowerCase())
+      ) &&
+      (roleFilter === "all" || emp.role === roleFilter) &&
+      (status === "all" ||
+        (status === "working"
+          ? clockedIn.has(emp.id)
+          : emp.isActive === (status === "active")))
+  )
+  const original = employees.find((emp) => emp.id === editing?.id)
+  const roleChanged = editing?.role !== original?.role
+  function resetFilters() {
+    setQuery("")
+    setRoleFilter("all")
+    setStatus("all")
+  }
 
   const catalogByModule = React.useMemo(() => {
     const groups = new Map<string, PermissionDefinition[]>()
     for (const perm of catalog) {
+      if (
+        ![perm.name, perm.code, perm.module].some((v) =>
+          v.toLowerCase().includes(accessQuery.trim().toLowerCase())
+        )
+      )
+        continue
       const list = groups.get(perm.module) ?? []
       list.push(perm)
       groups.set(perm.module, list)
     }
     return [...groups.entries()]
-  }, [catalog])
+  }, [catalog, accessQuery])
 
-  async function togglePermission(
-    emp: User,
-    code: string,
-    enabled: boolean
-  ) {
-    const current = new Set(emp.permissions ?? [])
-    if (enabled) current.add(code)
-    else current.delete(code)
-    await patchUser(emp.id, { permissionCodes: [...current] })
+  async function saveEmployee(event: React.FormEvent) {
+    event.preventDefault()
+    if (!editing || !original || busy) return
+    setBusy(true)
+    try {
+      const permissionsChanged =
+        !!editing.permissions &&
+        (editing.permissions.length !== original.permissions?.length ||
+          editing.permissions.some(
+            (code) => !original.permissions?.includes(code)
+          ))
+      const updated = await withAuth((token) =>
+        api.users.updatePermissions(token, editing.id, {
+          ...(roleChanged
+            ? { role: editing.role }
+            : permissionsChanged
+              ? { permissionCodes: editing.permissions }
+              : {}),
+          ...(editing.isActive !== original.isActive
+            ? { isActive: editing.isActive }
+            : {}),
+          ...(Number(editing.hourlyRate) !== Number(original.hourlyRate)
+            ? { hourlyRate: Number(editing.hourlyRate) }
+            : {}),
+        })
+      )
+      setEmployees((list) =>
+        list.map((emp) => (emp.id === updated.id ? updated : emp))
+      )
+      setEditing(null)
+      toast.success("Staff account updated")
+      await load()
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Could not save changes"
+      )
+    } finally {
+      setBusy(false)
+    }
   }
 
   async function createStaff(e: React.FormEvent) {
@@ -233,6 +281,7 @@ export default function StaffPage() {
         hourlyRate: "12",
       })
       setCreateOpen(false)
+      resetFilters()
       await load()
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Create failed")
@@ -241,21 +290,16 @@ export default function StaffPage() {
     }
   }
 
-  async function patchUser(
-    id: string,
-    body: Parameters<typeof api.users.updatePermissions>[2]
-  ) {
-    try {
-      await withAuth((token) => api.users.updatePermissions(token, id, body))
-      await load()
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Update failed")
-    }
-  }
-
   async function createShift(e: React.FormEvent) {
     e.preventDefault()
-    if (!employeeId || !startTime || !endTime) return
+    if (
+      !employees.some((emp) => emp.isActive && emp.id === employeeId) ||
+      !startTime ||
+      !endTime
+    )
+      return toast.error("Select a staff member and both shift times")
+    if (new Date(endTime) <= new Date(startTime))
+      return toast.error("End time must be after start time")
     setBusy(true)
     try {
       await withAuth((token) =>
@@ -311,7 +355,7 @@ export default function StaffPage() {
   const onShiftNow = attendance.filter((a) => !a.clockOut).length
 
   return (
-    <div className="relative flex flex-1 flex-col gap-5 overflow-auto p-4 lg:p-6">
+    <div className="staff-page relative flex flex-col gap-5 p-4 lg:p-6">
       <div
         aria-hidden
         className="pointer-events-none absolute inset-x-0 top-0 h-48 bg-[radial-gradient(ellipse_at_top,_rgba(255,121,0,0.12),_transparent_55%),radial-gradient(ellipse_at_20%_0%,_rgba(8,43,96,0.12),_transparent_45%)]"
@@ -323,7 +367,7 @@ export default function StaffPage() {
             <Users className="size-3.5 text-[#FF7900]" />
             People & payroll
           </div>
-          <h1 className="font-heading text-2xl font-semibold tracking-tight text-[#061B3B] sm:text-3xl">
+          <h1 className="font-heading text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
             Staff
           </h1>
           <p className="max-w-xl text-sm text-muted-foreground">
@@ -333,10 +377,10 @@ export default function StaffPage() {
 
         <div className="q-surface flex flex-wrap items-center gap-3 p-3 sm:gap-4 sm:p-4">
           <div className="min-w-0 flex-1">
-            <p className="text-xs font-medium tracking-wide text-[#082B60]/70 uppercase">
+            <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
               Time clock
             </p>
-            <p className="truncate text-sm font-medium text-[#061B3B]">
+            <p className="truncate text-sm font-medium text-foreground">
               {user?.name}
               <span className="ml-2 text-xs font-normal text-muted-foreground capitalize">
                 · {user?.role}
@@ -345,7 +389,7 @@ export default function StaffPage() {
           </div>
           {openAttendance ? (
             <Button
-              disabled={busy}
+              disabled={busy || loading || failed}
               onClick={() => clockOut(openAttendance.id)}
               className="q-press gap-2 bg-[#082B60] text-white hover:bg-[#061B3B]"
             >
@@ -354,7 +398,7 @@ export default function StaffPage() {
             </Button>
           ) : (
             <Button
-              disabled={busy}
+              disabled={busy || loading || failed}
               onClick={clockIn}
               className="q-press gap-2 bg-[#FF7900] text-white hover:bg-[#e56d00]"
             >
@@ -365,15 +409,15 @@ export default function StaffPage() {
         </div>
       </header>
 
-      <div className="q-fade-in relative grid gap-3 sm:grid-cols-3">
+      <div className="staff-metrics q-fade-in relative grid grid-cols-3 gap-3">
         <Metric
-          label="Team members"
+          label="Team"
           value={String(employees.length)}
           hint={`${activeCount} active`}
           tone="navy"
         />
         <Metric
-          label="Clocked in now"
+          label="On duty"
           value={String(onShiftNow)}
           hint="Open attendance"
           tone="orange"
@@ -386,6 +430,17 @@ export default function StaffPage() {
         />
       </div>
 
+      {failed && (
+        <div
+          role="alert"
+          className="flex items-center justify-between rounded-xl border bg-card p-3 text-sm"
+        >
+          Staff data could not be refreshed.
+          <Button variant="outline" onClick={() => void load()}>
+            Retry
+          </Button>
+        </div>
+      )}
       <Tabs
         value={tab}
         onValueChange={(v: string | null) => {
@@ -416,13 +471,13 @@ export default function StaffPage() {
             className="h-10 gap-2 rounded-none px-3 data-active:text-[#082B60] data-active:after:bg-[#FF7900]"
           >
             <Wallet className="size-4" />
-            Time & payroll
+            Payroll
           </TabsTrigger>
         </TabsList>
 
         <TabsContent value="team" className="mt-1 space-y-4">
           <section className="space-y-3">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="staff-directory flex items-center justify-between gap-2">
               <SectionTitle
                 icon={<Shield className="size-4" />}
                 title="Directory"
@@ -435,12 +490,12 @@ export default function StaffPage() {
                 className="q-press gap-2 bg-[#FF7900] text-white hover:bg-[#e56d00]"
               >
                 <Plus className="size-4" />
-                Add team member
+                Add member
               </Button>
             </div>
 
             <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-              <DialogContent className="max-w-md">
+              <DialogContent className="staff-editor max-w-md">
                 <DialogHeader>
                   <DialogTitle>Add team member</DialogTitle>
                   <DialogDescription>
@@ -488,8 +543,7 @@ export default function StaffPage() {
                       <Select
                         value={newStaff.role}
                         onValueChange={(v: string | null) => {
-                          if (v)
-                            setNewStaff((s) => ({ ...s, role: v as Role }))
+                          if (v) setNewStaff((s) => ({ ...s, role: v as Role }))
                         }}
                         items={ROLES.map((role) => ({
                           value: role,
@@ -511,6 +565,7 @@ export default function StaffPage() {
                     <Field label="Hourly rate">
                       <Input
                         type="number"
+                        min="0"
                         step="0.01"
                         value={newStaff.hourlyRate}
                         onChange={(e) =>
@@ -543,155 +598,253 @@ export default function StaffPage() {
               </DialogContent>
             </Dialog>
 
+            <PageToolbar
+              search={{
+                value: query,
+                onChange: setQuery,
+                placeholder: "Search name or email",
+              }}
+              filters={
+                <>
+                  <select
+                    aria-label="Filter by role"
+                    value={roleFilter}
+                    onChange={(e) => setRoleFilter(e.target.value)}
+                  >
+                    <option value="all">All roles</option>
+                    {ROLES.map((role) => (
+                      <option key={role} value={role}>
+                        {ROLE_LABEL[role]}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Filter by status"
+                    value={status}
+                    onChange={(e) => setStatus(e.target.value)}
+                  >
+                    <option value="all">All statuses</option>
+                    <option value="working">On duty</option>
+                    <option value="active">Active</option>
+                    <option value="inactive">Inactive</option>
+                  </select>
+                </>
+              }
+            />
+            <div className="flex items-center justify-between text-sm text-muted-foreground">
+              <span aria-live="polite">
+                {loading
+                  ? "Loading staff..."
+                  : filtered.length + " of " + employees.length + " members"}
+              </span>
+              {(query || roleFilter !== "all" || status !== "all") && (
+                <Button variant="ghost" onClick={resetFilters}>
+                  Clear filters
+                </Button>
+              )}
+            </div>
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-              {employees.map((emp) => (
+              {filtered.map((emp) => (
                 <article
                   key={emp.id}
-                  className="q-surface q-interactive flex flex-col gap-4 p-4"
+                  className="staff-member q-surface space-y-3 p-4"
                 >
-                  <div className="flex items-start gap-3">
-                    <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[linear-gradient(135deg,#082B60_0%,#FF7900_140%)] text-sm font-semibold text-white shadow-sm">
+                  <div className="flex items-center gap-3">
+                    <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[#132740] font-bold text-white">
                       {initials(emp.name)}
-                    </div>
+                    </span>
                     <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="truncate font-semibold text-[#061B3B]">
-                          {emp.name}
-                        </p>
-                        {emp.isActive ? (
-                          <Badge
-                            variant="outline"
-                            className="border-emerald-500/30 bg-emerald-50 text-[10px] text-emerald-800"
-                          >
-                            Active
-                          </Badge>
-                        ) : (
-                          <Badge variant="secondary" className="text-[10px]">
-                            Inactive
-                          </Badge>
-                        )}
-                      </div>
-                      <p className="truncate text-xs text-muted-foreground">
+                      <h3 className="break-words font-semibold">{emp.name}</h3>
+                      <p className="break-all text-xs text-muted-foreground">
                         {emp.email}
                       </p>
                     </div>
+                    <Button
+                      aria-label={"Edit " + emp.name}
+                      variant="outline"
+                      onClick={() => {
+                        setEditing(emp)
+                        setAccessQuery("")
+                      }}
+                    >
+                      <Pencil className="size-4" /> Edit
+                    </Button>
                   </div>
-
-                  <div className="grid grid-cols-2 gap-2">
-                    <Field label="Role">
-                      <Select
-                        value={emp.role}
-                        onValueChange={(v: string | null) => {
-                          if (v) patchUser(emp.id, { role: v as Role })
-                        }}
-                        items={ROLES.map((role) => ({
-                          value: role,
-                          label: ROLE_LABEL[role],
-                        }))}
-                      >
-                        <SelectTrigger className="w-full">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {ROLES.map((role) => (
-                            <SelectItem key={role} value={role}>
-                              {ROLE_LABEL[role]}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </Field>
-                    <div className="space-y-2">
-                      <Label className="text-[#082B60]">Rate</Label>
-                      <div className="flex h-9 items-center rounded-lg border border-[#d7e3f2] bg-[#F4F7FB] px-3 text-sm font-medium tabular-nums text-[#061B3B]">
-                        {money(emp.hourlyRate)}
-                        <span className="ml-1 text-xs font-normal text-muted-foreground">
-                          /hr
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div
-                    className={`inline-flex w-fit rounded-full border px-2.5 py-0.5 text-[11px] font-medium capitalize ${ROLE_TONE[emp.role]}`}
-                  >
-                    {ROLE_LABEL[emp.role]}
-                  </div>
-
-                  <div className="space-y-2 rounded-xl border border-[#d7e3f2] bg-[#F4F7FB] p-3">
-                    <p className="text-[11px] font-medium tracking-wide text-[#082B60]/70 uppercase">
-                      Permissions
-                    </p>
-                    <div className="max-h-48 space-y-3 overflow-y-auto pr-1">
-                      {catalogByModule.map(([module, perms]) => (
-                        <div key={module} className="space-y-1.5">
-                          <p className="text-[10px] font-semibold tracking-wide text-[#082B60]/55 uppercase">
-                            {module.replace(/_/g, " ")}
-                          </p>
-                          {perms.map((perm) => {
-                            const checked =
-                              emp.permissions?.includes(perm.code) ??
-                              (perm.code === "cash.drawer"
-                                ? emp.canAccessCashDrawer
-                                : perm.code === "orders.void" ||
-                                    perm.code === "payments.refund"
-                                  ? emp.canVoidOrders
-                                  : perm.code === "reports.sensitive"
-                                    ? emp.canViewSensitiveReports
-                                    : false)
-                            return (
-                              <label
-                                key={perm.code}
-                                className="flex items-start gap-2 text-xs"
-                              >
-                                <Checkbox
-                                  checked={checked}
-                                  onCheckedChange={(value) =>
-                                    togglePermission(
-                                      emp,
-                                      perm.code,
-                                      value === true
-                                    )
-                                  }
-                                  className="mt-0.5"
-                                />
-                                <span className="leading-snug">
-                                  <span className="font-medium text-[#061B3B]">
-                                    {perm.name}
-                                  </span>
-                                  <span className="mt-0.5 block text-[10px] text-muted-foreground">
-                                    {perm.code}
-                                  </span>
-                                </span>
-                              </label>
-                            )
-                          })}
-                        </div>
-                      ))}
-                      {catalog.length === 0 ? (
-                        <p className="text-xs text-muted-foreground">
-                          Loading permission catalog…
-                        </p>
-                      ) : null}
-                    </div>
-                    <label className="flex items-center gap-2 border-t border-[#d7e3f2] pt-2 text-xs">
-                      <Checkbox
-                        checked={emp.isActive}
-                        onCheckedChange={(checked) =>
-                          patchUser(emp.id, { isActive: checked === true })
-                        }
-                      />
-                      Account active
-                    </label>
+                  <div className="flex flex-wrap items-center gap-2 border-t pt-3 text-xs">
+                    <Badge className={ROLE_TONE[emp.role]}>
+                      {ROLE_LABEL[emp.role]}
+                    </Badge>
+                    <span>
+                      {!emp.isActive
+                        ? "Inactive"
+                        : clockedIn.has(emp.id)
+                          ? "On duty"
+                          : "Active"}
+                    </span>
+                    <strong className="ml-auto">
+                      {money(emp.hourlyRate)}/hr
+                    </strong>
                   </div>
                 </article>
               ))}
-              {employees.length === 0 ? (
-                <div className="q-surface col-span-full border-dashed px-4 py-12 text-center text-sm text-muted-foreground">
-                  No staff yet — create the first account above.
-                </div>
-              ) : null}
+              {!loading && !failed && !filtered.length && (
+                <p className="q-surface col-span-full p-6 text-center text-sm">
+                  {employees.length
+                    ? "No matching staff. Try another name or filter."
+                    : "Add a member to start your team."}
+                </p>
+              )}
             </div>
+            <Dialog
+              open={!!editing}
+              onOpenChange={(open) => {
+                if (!open && !busy) setEditing(null)
+              }}
+            >
+              {editing && (
+                <DialogContent className="staff-editor">
+                  <DialogHeader>
+                    <DialogTitle>Edit {editing.name}</DialogTitle>
+                    <DialogDescription>{editing.email}</DialogDescription>
+                  </DialogHeader>
+                  <form onSubmit={saveEmployee} className="space-y-4">
+                    <fieldset disabled={busy} className="min-w-0 space-y-4">
+                      <div className="grid grid-cols-2 gap-3">
+                        <label className="space-y-2">
+                          Role
+                          <select
+                            className="block w-full"
+                            value={editing.role}
+                            onChange={(e) =>
+                              setEditing({
+                                ...editing,
+                                role: e.target.value as Role,
+                              })
+                            }
+                          >
+                            {ROLES.map((role) => (
+                              <option key={role} value={role}>
+                                {ROLE_LABEL[role]}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="space-y-2">
+                          ETB per hour
+                          <Input
+                            required
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={editing.hourlyRate}
+                            onChange={(e) =>
+                              setEditing({
+                                ...editing,
+                                hourlyRate: e.target.value,
+                              })
+                            }
+                          />
+                        </label>
+                      </div>
+                      <label className="flex items-center gap-3 rounded-xl border p-3">
+                        <Checkbox
+                          checked={editing.isActive}
+                          onCheckedChange={(checked) =>
+                            setEditing({ ...editing, isActive: !!checked })
+                          }
+                        />
+                        Account active
+                      </label>
+                      {roleChanged ? (
+                        <p className="rounded-xl bg-muted p-3 text-sm">
+                          Saving a new role replaces custom permissions with the
+                          defaults for {ROLE_LABEL[editing.role]}. Reopen this
+                          account to customize them.
+                        </p>
+                      ) : editing.role === "owner" ? (
+                        <p>Owners always have full access.</p>
+                      ) : (
+                        <div className="space-y-2">
+                          <h3 className="font-semibold">Permissions</h3>
+                          {!editing.permissions?.length && (
+                            <p className="text-sm text-muted-foreground">
+                              With no overrides selected, this account uses the
+                              default permissions for its role.
+                            </p>
+                          )}
+                          <div className="relative">
+                            <Search className="absolute left-3 top-3 size-4 text-muted-foreground" />
+                            <Input
+                              type="search"
+                              aria-label="Find permissions"
+                              placeholder="Find permissions"
+                              className="pl-9"
+                              value={accessQuery}
+                              onChange={(e) => setAccessQuery(e.target.value)}
+                            />
+                          </div>
+                          {catalogByModule.map(([module, perms]) => (
+                            <details
+                              className="rounded-xl border px-3"
+                              key={module}
+                              open={accessQuery.trim() ? true : undefined}
+                            >
+                              <summary className="cursor-pointer py-3 font-medium capitalize">
+                                {module.replaceAll("_", " ")} -{" "}
+                                {
+                                  perms.filter((p) =>
+                                    editing.permissions?.includes(p.code)
+                                  ).length
+                                }
+                                /{perms.length}
+                              </summary>
+                              {perms.map((perm) => (
+                                <label
+                                  className="flex items-center gap-3 border-t py-3"
+                                  key={perm.code}
+                                >
+                                  <Checkbox
+                                    checked={
+                                      !!editing.permissions?.includes(perm.code)
+                                    }
+                                    onCheckedChange={(checked) => {
+                                      const codes = new Set(editing.permissions)
+                                      if (checked) codes.add(perm.code)
+                                      else codes.delete(perm.code)
+                                      setEditing({
+                                        ...editing,
+                                        permissions: [...codes],
+                                      })
+                                    }}
+                                  />
+                                  {perm.name}
+                                </label>
+                              ))}
+                            </details>
+                          ))}
+                          {!catalogByModule.length && (
+                            <p>No permissions found.</p>
+                          )}
+                        </div>
+                      )}
+                    </fieldset>
+                    <DialogFooter className="sticky bottom-0 bg-popover py-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => setEditing(null)}
+                      >
+                        Cancel
+                      </Button>
+                      <Button type="submit" disabled={busy}>
+                        {busy ? "Saving..." : "Save changes"}
+                      </Button>
+                    </DialogFooter>
+                  </form>
+                </DialogContent>
+              )}
+            </Dialog>
           </section>
         </TabsContent>
 
@@ -704,26 +857,30 @@ export default function StaffPage() {
             />
             <form
               onSubmit={createShift}
-              className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
+              className="shift-form grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
             >
               <Field label="Employee" className="lg:col-span-2">
                 <Select
                   value={employeeId || null}
                   onValueChange={(v: string | null) => setEmployeeId(v ?? "")}
-                  items={employees.map((emp) => ({
-                    value: emp.id,
-                    label: `${emp.name} · ${ROLE_LABEL[emp.role]}`,
-                  }))}
+                  items={employees
+                    .filter((emp) => emp.isActive)
+                    .map((emp) => ({
+                      value: emp.id,
+                      label: `${emp.name} · ${ROLE_LABEL[emp.role]}`,
+                    }))}
                 >
                   <SelectTrigger className="w-full">
                     <SelectValue placeholder="Select employee" />
                   </SelectTrigger>
                   <SelectContent>
-                    {employees.map((emp) => (
-                      <SelectItem key={emp.id} value={emp.id}>
-                        {emp.name} · {ROLE_LABEL[emp.role]}
-                      </SelectItem>
-                    ))}
+                    {employees
+                      .filter((emp) => emp.isActive)
+                      .map((emp) => (
+                        <SelectItem key={emp.id} value={emp.id}>
+                          {emp.name} · {ROLE_LABEL[emp.role]}
+                        </SelectItem>
+                      ))}
                   </SelectContent>
                 </Select>
               </Field>
@@ -771,7 +928,7 @@ export default function StaffPage() {
                 inline
               />
             </div>
-            <div className="overflow-x-auto">
+            <div className="staff-records shift-records overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">
@@ -785,13 +942,13 @@ export default function StaffPage() {
                   {shifts.map((shift) => (
                     <TableRow key={shift.id} className="hover:bg-[#FFF3E8]/50">
                       <TableCell>
-                        <div className="font-medium text-[#061B3B]">
+                        <div className="font-medium text-foreground">
                           {shift.employee?.name ?? shift.employeeId}
                         </div>
                         {shift.roleOverride ? (
                           <Badge
                             variant="outline"
-                            className="mt-1 capitalize border-[#FF7900]/30 bg-[#FFF3E8] text-[#082B60]"
+                            className="mt-1 capitalize border-[#FF7900]/30 bg-[#FFF3E8] text-foreground"
                           >
                             {shift.roleOverride}
                           </Badge>
@@ -843,7 +1000,7 @@ export default function StaffPage() {
                         className="flex items-center justify-between gap-3 rounded-xl border border-emerald-500/20 bg-emerald-50/80 px-3 py-2.5"
                       >
                         <div>
-                          <p className="text-sm font-medium text-[#061B3B]">
+                          <p className="text-sm font-medium text-foreground">
                             {emp?.name ?? a.employeeId}
                           </p>
                           <p className="text-xs text-muted-foreground">
@@ -875,13 +1032,13 @@ export default function StaffPage() {
                     <p className="text-[11px] font-medium tracking-wide text-[#082B60]/70 uppercase">
                       Total gross
                     </p>
-                    <p className="font-heading text-2xl font-semibold text-[#061B3B]">
+                    <p className="font-heading text-2xl font-semibold text-foreground">
                       {money(payroll.totalGrossPay)}
                     </p>
                   </div>
                 ) : null}
               </div>
-              <div className="overflow-x-auto">
+              <div className="staff-records pay-records overflow-x-auto">
                 <Table>
                   <TableHeader>
                     <TableRow className="hover:bg-transparent">
@@ -897,11 +1054,11 @@ export default function StaffPage() {
                         key={row.employeeId}
                         className="hover:bg-[#FFF3E8]/50"
                       >
-                        <TableCell className="font-medium">{row.name}</TableCell>
-                        <TableCell>{money(row.hourlyRate)}/hr</TableCell>
-                        <TableCell>
-                          {num(row.hoursWorked).toFixed(2)}
+                        <TableCell className="font-medium">
+                          {row.name}
                         </TableCell>
+                        <TableCell>{money(row.hourlyRate)}/hr</TableCell>
+                        <TableCell>{num(row.hoursWorked).toFixed(2)}</TableCell>
                         <TableCell className="text-right font-semibold tabular-nums text-[#FF7900]">
                           {money(row.grossPay)}
                         </TableCell>
@@ -950,7 +1107,7 @@ function Metric({
       <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
         {label}
       </p>
-      <p className="mt-1 font-heading text-2xl font-semibold text-[#061B3B]">
+      <p className="mt-1 font-heading text-2xl font-semibold text-foreground">
         {value}
       </p>
       <p className="text-xs text-muted-foreground">{hint}</p>
@@ -975,7 +1132,7 @@ function SectionTitle({
         {icon}
       </div>
       <div>
-        <h2 className="font-heading text-base font-semibold text-[#061B3B]">
+        <h2 className="font-heading text-base font-semibold text-foreground">
           {title}
         </h2>
         <p className="text-xs text-muted-foreground">{subtitle}</p>
@@ -995,7 +1152,7 @@ function Field({
 }) {
   return (
     <div className={`space-y-2 ${className ?? ""}`}>
-      <Label className="text-[#082B60]">{label}</Label>
+      <Label className="text-foreground">{label}</Label>
       {children}
     </div>
   )

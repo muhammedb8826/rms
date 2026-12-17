@@ -20,7 +20,7 @@ export function PageHeader({
   return (
     <header
       className={cn(
-        "q-slide-up flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between",
+        "page-heading q-slide-up flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between",
         className
       )}
     >

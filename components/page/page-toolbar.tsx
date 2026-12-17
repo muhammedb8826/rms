@@ -23,14 +23,16 @@ export function PageToolbar({
   return (
     <div
       className={cn(
-        "q-surface flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:gap-4 sm:p-4",
+        "page-tools q-surface flex flex-wrap flex-col gap-3 p-3 sm:flex-row sm:items-center sm:gap-4 sm:p-4",
         className
       )}
     >
       {search ? (
-        <div className="relative min-w-0 flex-1">
+        <div className="tool-search relative min-w-0 flex-1">
           <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
+            type="search"
+            aria-label={search.placeholder ?? "Search"}
             value={search.value}
             onChange={(e) => search.onChange(e.target.value)}
             placeholder={search.placeholder ?? "Search…"}
@@ -41,11 +43,15 @@ export function PageToolbar({
         <div className="min-w-0 flex-1" />
       )}
       {filters ? (
-        <div className="flex flex-wrap items-center gap-2">{filters}</div>
+        <div className="tool-filters flex flex-wrap items-center gap-2">
+          {filters}
+        </div>
       ) : null}
       {status}
       {actions ? (
-        <div className="flex flex-wrap items-center gap-2">{actions}</div>
+        <div className="tool-actions flex flex-wrap items-center gap-2">
+          {actions}
+        </div>
       ) : null}
     </div>
   )

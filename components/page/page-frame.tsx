@@ -10,7 +10,7 @@ export function PageFrame({
   return (
     <div
       className={cn(
-        "relative flex flex-1 flex-col gap-5 overflow-auto p-4 lg:p-6",
+        "page-frame relative flex flex-1 flex-col gap-5 overflow-auto p-4 lg:p-6",
         className
       )}
     >

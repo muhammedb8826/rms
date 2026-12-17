@@ -25,23 +25,27 @@ export default function OrdersPage() {
   const [loading, setLoading] = React.useState(true)
   const [search, setSearch] = React.useState("")
 
-  const load = React.useCallback(async () => {
-    setLoading(true)
-    try {
-      const data = await withAuth((token) => api.orders.list(token))
-      setOrders(data)
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to load")
-    } finally {
-      setLoading(false)
+  React.useEffect(() => {
+    let cancelled = false
+    withAuth((token) => api.orders.list(token))
+      .then((data) => {
+        if (!cancelled) setOrders(data)
+      })
+      .catch((error) => {
+        if (!cancelled)
+          toast.error(error instanceof Error ? error.message : "Failed to load")
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
     }
   }, [withAuth])
 
-  React.useEffect(() => {
-    void load()
-  }, [load])
-
+  const [orderStatus, setOrderStatus] = React.useState("all")
   const filtered = orders.filter((o) => {
+    if (orderStatus !== "all" && o.status !== orderStatus) return false
     const q = search.trim().toLowerCase()
     if (!q) return true
     return (
@@ -69,6 +73,20 @@ export default function OrdersPage() {
         }
       />
       <PageToolbar
+        filters={
+          <select
+            aria-label="Order status"
+            value={orderStatus}
+            onChange={(e) => setOrderStatus(e.target.value)}
+          >
+            <option value="all">All statuses</option>
+            {[...new Set(orders.map((o) => o.status))].map((value) => (
+              <option key={value} value={value}>
+                {value[0].toUpperCase() + value.slice(1)}
+              </option>
+            ))}
+          </select>
+        }
         search={{
           value: search,
           onChange: setSearch,
@@ -83,16 +101,23 @@ export default function OrdersPage() {
       ) : filtered.length === 0 ? (
         <EmptyState
           icon={<ReceiptIcon className="size-5" />}
-          title="No orders yet"
-          description="Tickets you hold or send from POS show up here."
+          title={orders.length ? "No matching orders" : "No orders yet"}
+          description={
+            orders.length
+              ? "Try another order number or status."
+              : "Tickets you hold or send from POS show up here."
+          }
           action={
-            <Link href="/pos" className={cn(buttonVariants({ variant: "outline" }))}>
+            <Link
+              href="/pos"
+              className={cn(buttonVariants({ variant: "outline" }))}
+            >
               Open POS
             </Link>
           }
         />
       ) : (
-        <ul className="divide-y divide-border overflow-hidden rounded-xl border border-[#d7e3f2] bg-card">
+        <ul className="orders-list divide-y divide-border overflow-hidden rounded-xl border border-[#d7e3f2] bg-card">
           {filtered.map((order) => (
             <li key={order.id}>
               <Link

@@ -3,6 +3,7 @@
 import * as React from "react"
 import { LayoutGridIcon, TableIcon } from "lucide-react"
 
+import { useIsMobile } from "@/hooks/use-mobile"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
@@ -32,6 +33,7 @@ export function ViewModeToggle({
           "h-8 gap-1.5 px-2.5",
           value === "table" && "bg-muted text-foreground"
         )}
+        aria-label="Table view"
         onClick={() => onChange("table")}
         aria-pressed={value === "table"}
       >
@@ -46,6 +48,7 @@ export function ViewModeToggle({
           "h-8 gap-1.5 px-2.5",
           value === "grid" && "bg-muted text-foreground"
         )}
+        aria-label="Card view"
         onClick={() => onChange("grid")}
         aria-pressed={value === "grid"}
       >
@@ -57,27 +60,33 @@ export function ViewModeToggle({
 }
 
 export function useViewMode(storageKey: string, fallback: ViewMode = "table") {
-  const [mode, setMode] = React.useState<ViewMode>(fallback)
-
-  React.useEffect(() => {
+  const mobile = useIsMobile()
+  const key = mobile ? storageKey + ".mobile" : storageKey
+  const [modes, setModes] = React.useState<Record<string, ViewMode>>(() => {
+    const saved: Record<string, ViewMode> = {}
+    if (typeof window === "undefined") return saved
     try {
-      const stored = window.localStorage.getItem(storageKey)
-      if (stored === "table" || stored === "grid") setMode(stored)
+      for (const id of [storageKey, storageKey + ".mobile"]) {
+        const stored = window.localStorage.getItem(id)
+        if (stored === "table" || stored === "grid") saved[id] = stored
+      }
     } catch {
-      // ignore
+      // Keep per-device defaults if browser storage is unavailable.
     }
-  }, [storageKey])
+    return saved
+  })
+  const mode = modes[key] ?? (mobile ? "grid" : fallback)
 
   const change = React.useCallback(
     (next: ViewMode) => {
-      setMode(next)
+      setModes((m) => ({ ...m, [key]: next }))
       try {
-        window.localStorage.setItem(storageKey, next)
+        window.localStorage.setItem(key, next)
       } catch {
         // ignore
       }
     },
-    [storageKey]
+    [key]
   )
 
   return [mode, change] as const

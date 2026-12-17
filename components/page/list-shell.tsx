@@ -16,7 +16,7 @@ export function ListShell({
   className?: string
 }) {
   return (
-    <section className={cn("q-surface overflow-hidden", className)}>
+    <section className={cn("page-list q-surface overflow-hidden", className)}>
       {(title || toolbar) && (
         <div className="flex flex-col gap-3 border-b border-border bg-[linear-gradient(135deg,var(--light-blue)_0%,var(--brand-soft)_100%)] px-4 py-4 dark:bg-[linear-gradient(135deg,#152744_0%,#2a1a0d_100%)] sm:flex-row sm:items-center sm:justify-between sm:px-5">
           {title ? (

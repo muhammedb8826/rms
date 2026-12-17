@@ -371,7 +371,7 @@ export default function MenuPage() {
                 <MenuItemImage
                   src={item.imageUrl}
                   alt={item.name}
-                  className="aspect-[4/3] w-full"
+                  className="aspect-[2/1] w-full sm:aspect-[4/3]"
                 />
                 <div className="space-y-2 p-3">
                   <div className="flex items-start justify-between gap-2">

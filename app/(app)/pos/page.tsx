@@ -943,49 +943,64 @@ function PosPageInner() {
       </Sheet>
 
       <Dialog open={checkoutOpen} onOpenChange={setCheckoutOpen}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent
+          className="grid-cols-1 gap-4 p-4 sm:p-6"
+          style={{
+            inset: 0,
+            margin: "auto",
+            translate: "none",
+            width: "min(28rem, 100% - 1.5rem)",
+            height: "fit-content",
+            maxHeight: "calc(100dvh - 1.5rem)",
+            overflowY: "auto",
+            overscrollBehavior: "contain",
+          }}
+        >
           <DialogHeader>
             <DialogTitle>
               {waiterFloatMode ? "Pay reception" : "Checkout"}
             </DialogTitle>
-            <DialogDescription>
+            <DialogDescription className="break-words">
               {order
                 ? `Collect payment for ${order.orderNumber}`
                 : "Collect payment"}
             </DialogDescription>
           </DialogHeader>
-          <div className="grid gap-3 py-2">
-            <div className="space-y-1.5">
-              <Label>Method</Label>
-              <Select
-                value={payMethod}
-                onValueChange={(v: string | null) => {
-                  if (v) setPayMethod(v as PaymentMethod)
-                }}
-                items={[
-                  { value: "card", label: "Card" },
-                  ...(canUseCash(user)
-                    ? [{ value: "cash", label: "Cash" }]
-                    : []),
-                  { value: "mobile_wallet", label: "Mobile wallet" },
-                ]}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="card">Card</SelectItem>
-                  {canUseCash(user) ? (
-                    <SelectItem value="cash">Cash</SelectItem>
-                  ) : null}
-                  <SelectItem value="mobile_wallet">Mobile wallet</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+          <div className="grid min-w-0 grid-cols-1 gap-4">
+            <fieldset className="min-w-0">
+              <legend className="mb-2 font-medium">Payment method</legend>
+              <div className="flex gap-2">
+                {([
+                  ["card", "Card"],
+                  ["cash", "Cash"],
+                  ["mobile_wallet", "Mobile wallet"],
+                ] as const).map(([method, label]) => {
+                  if (method === "cash" && !canUseCash(user)) return null
+                  return (
+                    <label key={method} className="flex min-w-0 flex-1 cursor-pointer">
+                      <input
+                        type="radio"
+                        className="peer sr-only"
+                        name="payment-method"
+                        value={method}
+                        checked={payMethod === method}
+                        onChange={() => setPayMethod(method)}
+                      />
+                      <span className="flex min-h-11 w-full items-center justify-center rounded-xl border px-1 py-1 text-center text-sm font-semibold leading-tight peer-checked:border-orange-500 peer-checked:bg-orange-50 peer-checked:text-orange-900 peer-focus-visible:ring-2 peer-focus-visible:ring-ring">
+                        {label}
+                      </span>
+                    </label>
+                  )
+                })}
+              </div>
+            </fieldset>
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1.5">
-                <Label>Amount</Label>
+                <Label htmlFor="pay-Amount">Amount</Label>
                 <Input
+                  id="pay-Amount"
+                  className="h-11 min-w-0"
+                  inputMode="decimal"
                   type="number"
                   step="0.01"
                   value={payAmount}
@@ -993,8 +1008,11 @@ function PosPageInner() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label>Tip</Label>
+                <Label htmlFor="pay-Tip">Tip</Label>
                 <Input
+                  id="pay-Tip"
+                  className="h-11 min-w-0"
+                  inputMode="decimal"
                   type="number"
                   step="0.01"
                   value={tipAmount}
@@ -1004,6 +1022,9 @@ function PosPageInner() {
             </div>
             {payMethod === "card" ? (
               <Input
+                className="h-11 min-w-0"
+                inputMode="numeric"
+                aria-label="Last four digits of the card"
                 placeholder="Card last 4"
                 maxLength={4}
                 value={cardLast4}
@@ -1011,7 +1032,7 @@ function PosPageInner() {
               />
             ) : null}
           </div>
-          <DialogFooter>
+          <DialogFooter className="[&_button]:min-h-11">
             <Button
               variant="outline"
               onClick={() => setCheckoutOpen(false)}

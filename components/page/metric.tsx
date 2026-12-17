@@ -21,7 +21,7 @@ export function Metric({
         : "border-l-[#3b82f6]"
 
   return (
-    <div className={cn("q-surface border-l-4 p-4", border, className)}>
+    <div className={cn("page-metric q-surface border-l-4 p-4", border, className)}>
       <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
         {label}
       </p>

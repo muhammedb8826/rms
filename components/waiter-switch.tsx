@@ -1,4 +1,4 @@
-﻿"use client"
+"use client"
 
 import * as React from "react"
 import { toast } from "sonner"
@@ -60,7 +60,7 @@ export function WaiterSwitch({ token, disabled, name }: {
     {editing && <form onSubmit={enroll} className="mt-3 grid gap-2 sm:grid-cols-3">
       <Input name="password" type="password" autoComplete="current-password" placeholder="Account password" required />
       <PinInput />
-      <Button disabled={saving || disabled}>Enable for 12 hours</Button>
+      <Button type="submit" disabled={saving || disabled}>Enable for 12 hours</Button>
     </form>}
   </div>
 }
@@ -99,7 +99,7 @@ export function WaiterPicker() {
         variant={selected === s ? "default" : "outline"} onClick={() => select(s)}>{s.name}</Button>)}
     </div>
     {selected && <form key={selected.userId} onSubmit={unlock} className="flex gap-2">
-      <PinInput /><Button disabled={busy}>Open POS</Button>
+      <PinInput /><Button type="submit" disabled={busy}>Open POS</Button>
     </form>}
   </section>
 }

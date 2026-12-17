@@ -1,4 +1,4 @@
-import { apiRequest, apiUpload } from "@/lib/api/client"
+import { apiRequest, apiRequestWithMeta, apiUpload } from "@/lib/api/client"
 import type {
   Attendance,
   AuthResponse,
@@ -59,8 +59,16 @@ export const api = {
   },
 
   users: {
-    list: (token: string) =>
-      apiRequest<User[]>("/users", { token }),
+    list: async (token: string) => {
+      const users: User[] = []
+      for (let page = 1; ; page++) {
+        const { data, meta } = await apiRequestWithMeta<User[]>("/users", {
+          token, query: { page, limit: 200 },
+        })
+        users.push(...data)
+        if (!meta?.hasNextPage || !data.length) return users
+      }
+    },
     get: (token: string, id: string) =>
       apiRequest<User>(`/users/${id}`, { token }),
     create: (

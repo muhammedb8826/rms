@@ -198,7 +198,7 @@ export default function SettingsPage() {
   const paperWidth = String(settings.printPaperWidthMm || 80)
 
   return (
-    <div className="relative flex flex-1 flex-col gap-5 overflow-auto p-4 lg:p-6">
+    <div className="settings-page page-frame relative flex flex-1 flex-col gap-5 overflow-auto p-4 lg:p-6">
       <div
         aria-hidden
         className="pointer-events-none absolute inset-x-0 top-0 h-48 bg-[radial-gradient(ellipse_at_top,_rgba(255,121,0,0.12),_transparent_55%),radial-gradient(ellipse_at_80%_0%,_rgba(8,43,96,0.10),_transparent_45%)]"

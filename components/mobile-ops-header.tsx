@@ -110,14 +110,16 @@ export function MobileOpsHeader() {
           <ChevronDownIcon className="size-3.5 opacity-70" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-52">
-          <DropdownMenuLabel className="font-normal">
-            <div className="flex flex-col gap-0.5">
-              <span className="font-medium">{user.name}</span>
-              <span className="text-xs text-muted-foreground capitalize">
-                {user.role}
-              </span>
-            </div>
-          </DropdownMenuLabel>
+          <DropdownMenuGroup>
+            <DropdownMenuLabel className="font-normal">
+              <div className="flex flex-col gap-0.5">
+                <span className="font-medium">{user.name}</span>
+                <span className="text-xs text-muted-foreground capitalize">
+                  {user.role}
+                </span>
+              </div>
+            </DropdownMenuLabel>
+          </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
             {THEME_OPTIONS.map(({ value, label, icon: Icon }) => (

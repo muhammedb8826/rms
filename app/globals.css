@@ -2,6 +2,7 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "./workspace.css";
+@import "./mobile-pages.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -201,4 +202,3 @@
     transform: none !important;
   }
 }
- 
