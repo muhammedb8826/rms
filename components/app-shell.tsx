@@ -47,8 +47,10 @@ const targets: Record<string, string> = {
   kitchen: "/kds",
   bar: "/kds#bar",
   expedite: "/kds#all",
-  cashier: "/pos#cashier",
-  advances: "/settings/tools#flow",
+  cashier: "/cashier",
+  receipts: "/receipts",
+  advances: "/advances",
+  "cash-sessions": "/cash-sessions",
   "menu-items": "/menu",
   recipes: "/recipes",
   stock: "/inventory",
@@ -79,10 +81,11 @@ function allowed(user: AuthUser, id: string) {
   if (id === "recipes") return hasRole(user, RECIPE_ROLES)
   if (["customers", "reservations"].includes(id))
     return hasRole(user, CRM_ROLES)
-  if (id === "waiters") return false
+  if (id === "waiters") return hasRole(user, POS_ROLES)
+  if (["cashier", "receipts", "advances", "cash-sessions"].includes(id))
+    return hasRole(user, ["owner", "manager", "cashier"])
   return (
-    ["pos", "orders", "tables", "cashier"].includes(id) &&
-    hasRole(user, POS_ROLES)
+    ["pos", "orders", "tables"].includes(id) && hasRole(user, POS_ROLES)
   )
 }
 

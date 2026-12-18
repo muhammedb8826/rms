@@ -55,7 +55,11 @@ export function WaiterPicker() {
       })
       persistAuth(res.accessToken, res.user)
       location.replace(
-        ["chef", "barista"].includes(res.user.role) ? "/kds" : "/pos",
+        ["chef", "barista"].includes(res.user.role)
+          ? "/kds"
+          : res.user.role === "cashier"
+            ? "/cashier"
+            : "/pos",
       )
     } catch (e) {
       fail(e instanceof Error ? e.message : "Sign in failed")

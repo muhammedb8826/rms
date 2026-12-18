@@ -4,6 +4,7 @@
 @import "./workspace.css";
 @import "./mobile-pages.css";
 @import "./restaurant.css";
+@import "./pos-design.css";
 
 @custom-variant dark (&:is(.dark *));
 

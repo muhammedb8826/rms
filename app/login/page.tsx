@@ -25,7 +25,9 @@ function home(user: AuthUser) {
       ? "/kds"
       : ["owner", "manager"].includes(user.role)
         ? "/dashboard"
-        : "/pos",
+        : user.role === "cashier"
+          ? "/cashier"
+          : "/pos",
   )
 }
 async function start() {

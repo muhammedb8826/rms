@@ -491,7 +491,7 @@ export default function SettingsPage() {
               <SectionTitle
                 icon={<Wallet className="size-4" />}
                 title="Waiter advances"
-                subtitle="Issue opening advance. Expected return = unused advance + guest cash collected."
+                subtitle="Issue opening advance. Expected return = unused advance + guest cash collected. Full ledger lives on Waiter advances."
               />
               <div className="grid gap-3 lg:grid-cols-[1.2fr_140px_auto]">
                 <Field label="Waiter">

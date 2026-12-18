@@ -346,7 +346,8 @@ function Register({ id }: { id: string }) {
             <Link href="/menu">Manage menu</Link>
           )}
           {id === "suppliers" && <Link href="/inventory">Inventory</Link>}
-          {id === "cash-sessions" && <Link href="/pos">Open POS</Link>}
+          {id === "cash-sessions" && <Link href="/cash-sessions">Open cash sessions</Link>}
+          {id === "receipts" && <Link href="/receipts">Open receipts</Link>}
           {id === "roles" && <Link href="/staff">Manage staff access</Link>}
         </div>
       </div>

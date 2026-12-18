@@ -1,27 +1,24 @@
 ﻿"use client"
 
 import * as React from "react"
+import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import {
   BikeIcon,
-  ChefHatIcon,
-  CreditCardIcon,
   MinusIcon,
   PauseIcon,
   PlusIcon,
-  ReceiptIcon,
   SearchIcon,
+  SendIcon,
+  ShieldCheckIcon,
   ShoppingBagIcon,
-  TableIcon,
+  Trash2Icon,
   UtensilsCrossedIcon,
-  WalletIcon,
 } from "lucide-react"
 import { toast } from "sonner"
 
 import { useAuth } from "@/components/auth-provider"
 import { MenuItemImage } from "@/components/menu-item-image"
-import { MOBILE_CART_BAR_BOTTOM } from "@/components/mobile-bottom-nav"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -32,37 +29,24 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet"
 import { Textarea } from "@/components/ui/textarea"
 
 import { useApi } from "@/hooks/use-api"
 import { api } from "@/lib/api"
+import { apiRequest } from "@/lib/api/client"
+import { persistAuth } from "@/lib/api/auth-storage"
 import type {
-  CashSession,
+  AuthResponse,
   MenuCategory,
   MenuItem,
   Order,
   OrderFlowMode,
   OrderType,
-  PaymentMethodDef,
   RestaurantSettings,
   RestaurantTable,
 } from "@/lib/api/types"
 import { money, num } from "@/lib/format"
-import { canUseCash, canVoid, hasRole } from "@/lib/permissions"
+import { canVoid, hasRole } from "@/lib/permissions"
 import { cn } from "@/lib/utils"
 
 type CartLine = {
@@ -86,6 +70,22 @@ const ORDER_TYPES: {
 
 function orderTypeLabel(type: OrderType) {
   return ORDER_TYPES.find((t) => t.value === type)?.label ?? type.replace("_", " ")
+}
+
+type FloorPerson = {
+  id: string
+  name: string
+  role: string
+  locked?: boolean
+}
+
+function initials(name: string) {
+  return name
+    .split(" ")
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase()
 }
 
 export default function PosPage() {
@@ -119,26 +119,19 @@ function PosPageInner() {
   const [cart, setCart] = React.useState<CartLine[]>([])
   const [order, setOrder] = React.useState<Order | null>(null)
   const [discountPercent, setDiscountPercent] = React.useState("")
-  const [paymentMethods, setPaymentMethods] = React.useState<
-    PaymentMethodDef[]
-  >([])
-  const [payMethod, setPayMethod] = React.useState("cash")
-  const [payAmount, setPayAmount] = React.useState("")
-  const [tipAmount, setTipAmount] = React.useState("0")
-  const [cardLast4, setCardLast4] = React.useState("")
-  const [payReference, setPayReference] = React.useState("")
-  const [cashReceived, setCashReceived] = React.useState("")
   const [busy, setBusy] = React.useState(false)
-  const [cashSession, setCashSession] = React.useState<CashSession | null>(null)
-  const [openingFloat, setOpeningFloat] = React.useState("100")
-  const [closingCash, setClosingCash] = React.useState("")
   const [orderFlowMode, setOrderFlowMode] =
     React.useState<OrderFlowMode>("standard")
   const [printSettings, setPrintSettings] =
     React.useState<RestaurantSettings | null>(null)
   const [mobileOrderOpen, setMobileOrderOpen] = React.useState(false)
-  const [checkoutOpen, setCheckoutOpen] = React.useState(false)
-  const [receptionQueue, setReceptionQueue] = React.useState<Order[]>([])
+  const [editLineId, setEditLineId] = React.useState<string | null>(null)
+  const [floorStaff, setFloorStaff] = React.useState<FloorPerson[]>([])
+  const [pinDigits, setPinDigits] = React.useState(4)
+  const [pinFor, setPinFor] = React.useState<FloorPerson | null>(null)
+  const [pin, setPin] = React.useState("")
+  const [pinError, setPinError] = React.useState("")
+  const [editNote, setEditNote] = React.useState("")
 
   type Ticket = {
     tableId: string
@@ -163,9 +156,6 @@ function PosPageInner() {
     setNotes(ticket.notes)
     setCart(current ? [] : ticket.cart)
     setDiscountPercent("")
-    setPayAmount("")
-    setTipAmount("0")
-    setCardLast4("")
   }, [withAuth, user?.id])
 
   React.useEffect(() => {
@@ -212,61 +202,23 @@ function PosPageInner() {
     }
   }
   const waiterFloatMode = orderFlowMode === "waiter_float"
-  const canRunReception =
-    waiterFloatMode && hasRole(user, ["owner", "manager", "cashier"])
-
-  const refreshReceptionQueue = React.useCallback(async () => {
-    if (!canRunReception) {
-      setReceptionQueue([])
-      return
-    }
-    try {
-      const [pending, confirmed] = await withAuth((token) =>
-        Promise.all([
-          api.orders.list(token, "pending"),
-          api.orders.list(token, "confirmed"),
-        ])
-      )
-      const list = [
-        ...(Array.isArray(pending) ? pending : []),
-        ...(Array.isArray(confirmed) ? confirmed : []),
-      ]
-      setReceptionQueue(list.filter((o) => !o.advanceSettledAt))
-    } catch {
-      setReceptionQueue([])
-    }
-  }, [canRunReception, withAuth])
 
   React.useEffect(() => {
     let cancelled = false
     async function load() {
       try {
-        const [cats, floor, session, settings, methods] = await withAuth(
-          async (token) =>
-            Promise.all([
-              api.menu.categories(token),
-              api.tables.list(token),
-              api.cash.current(token).catch(() => null),
-              api.settings.get(token),
-              api.paymentMethods.list(token),
-            ])
+        const [cats, floor, settings] = await withAuth(async (token) =>
+          Promise.all([
+            api.menu.categories(token),
+            api.tables.list(token),
+            api.settings.get(token),
+          ])
         )
         if (cancelled) return
         setCategories(cats)
         setTables(floor)
-        setCashSession(session)
         setOrderFlowMode(settings.orderFlowMode ?? "standard")
         setPrintSettings(settings)
-        const policies=settings.preferences?.payments
-        const switches:Record<string,string>={cash:"Cash payments",card:"Card terminal",chapa:"Chapa hosted payments",telebirr:"Telebirr",mpesa:"M-PESA"}
-        const enabled=methods.filter(m=>policies?.[switches[m.code]]!==false)
-        setPaymentMethods(enabled)
-        const selectable = enabled.filter(
-          (m) => !m.affectsCashDrawer || canUseCash(user)
-        )
-        const preferred =
-          selectable.find((m) => m.code.toLowerCase() === String(policies?.["Default payment method"]??"cash").toLowerCase()) ?? selectable[0]
-        if (preferred) setPayMethod(preferred.code)
       } catch (error) {
         toast.error(error instanceof Error ? error.message : "Failed to load")
       }
@@ -275,16 +227,53 @@ function PosPageInner() {
     return () => {
       cancelled = true
     }
-  }, [user, withAuth])
+  }, [withAuth])
 
   React.useEffect(() => {
-    void refreshReceptionQueue()
-    if (!canRunReception) return
-    const id = window.setInterval(() => {
-      void refreshReceptionQueue()
-    }, 8000)
-    return () => window.clearInterval(id)
-  }, [canRunReception, refreshReceptionQueue])
+    let cancelled = false
+    async function loadFloor() {
+      const key = sessionStorage.getItem("terminal.key")
+      if (key) {
+        try {
+          const roster = await apiRequest<{
+            people: FloorPerson[]
+            digits: number
+          }>("/auth/pos/roster", { method: "POST", body: { key } })
+          if (!cancelled) {
+            setFloorStaff(
+              roster.people.filter((person) => person.role === "waiter")
+            )
+            setPinDigits(roster.digits)
+          }
+          return
+        } catch {
+          /* fall through to staff list when the manager is signed in */
+        }
+      }
+      try {
+        const users = await withAuth((token) => api.users.list(token))
+        if (!cancelled) {
+          setFloorStaff(
+            users
+              .filter((person) => person.isActive && person.role === "waiter")
+              .map((person) => ({
+                id: person.id,
+                name: person.name,
+                role: person.role,
+              }))
+          )
+        }
+      } catch {
+        if (!cancelled && user) {
+          setFloorStaff([{ id: user.id, name: user.name, role: user.role }])
+        }
+      }
+    }
+    void loadFloor()
+    return () => {
+      cancelled = true
+    }
+  }, [user, withAuth])
 
   const workflow=printSettings?.preferences?.workflow
   const branch=printSettings?.preferences?.branch
@@ -307,27 +296,6 @@ function PosPageInner() {
     window.addEventListener("hashchange",openTools)
     return ()=>window.removeEventListener("hashchange",openTools)
   },[loadedKey])
-
-  const selectedPayMethod = React.useMemo(
-    () => paymentMethods.find((m) => m.code === payMethod) ?? null,
-    [paymentMethods, payMethod]
-  )
-
-  const selectablePayMethods = React.useMemo(
-    () =>
-      paymentMethods.filter(
-        (m) => !m.affectsCashDrawer || canUseCash(user)
-      ),
-    [paymentMethods, user]
-  )
-
-  const payChangeDue = React.useMemo(() => {
-    if (!selectedPayMethod?.affectsCashDrawer) return null
-    const received = Number(cashReceived)
-    const amount = Number(payAmount)
-    if (!Number.isFinite(received) || !Number.isFinite(amount)) return null
-    return Number((received - amount).toFixed(2))
-  }, [cashReceived, payAmount, selectedPayMethod])
 
   const allItems = React.useMemo(() => {
     const list: MenuItem[] = []
@@ -400,51 +368,6 @@ function PosPageInner() {
     )
   }
 
-  async function openCashSession() {
-    if (!canUseCash(user)) {
-      toast.error("Cash drawer access required")
-      return
-    }
-    setBusy(true)
-    try {
-      const session = await withAuth((token) =>
-        api.cash.open(token, {
-          openingFloat: Number(openingFloat) || 0,
-        })
-      )
-      setCashSession(session)
-      toast.success("Cash session opened")
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Open failed")
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function closeCashSession() {
-    if (!canUseCash(user)) return
-    const amount = Number(closingCash)
-    if (!Number.isFinite(amount)) {
-      toast.error("Enter closing cash count")
-      return
-    }
-    setBusy(true)
-    try {
-      const session = await withAuth((token) =>
-        api.cash.close(token, { closingCash: amount })
-      )
-      setCashSession(null)
-      toast.success(
-        `Session closed · variance ${money(session.variance ?? 0)}`
-      )
-      setClosingCash("")
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Close failed")
-    } finally {
-      setBusy(false)
-    }
-  }
-
   async function ensureOrder(): Promise<Order | null> {
     if (order) return order
     if (orderType === "dine_in" && !tableId) {
@@ -471,7 +394,6 @@ function PosPageInner() {
       )
       setOrder(created)
       setCart([])
-      setPayAmount(String(num(created.total)))
       return created
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Create failed")
@@ -485,6 +407,14 @@ function PosPageInner() {
     const created = await ensureOrder()
     if (created) {
       toast.success(`Held ${created.orderNumber}`)
+      setMobileOrderOpen(false)
+    }
+  }
+
+  async function sendToCashier() {
+    const created = await ensureOrder()
+    if (created) {
+      toast.success("Sent to cashier for advance settlement")
       setMobileOrderOpen(false)
     }
   }
@@ -520,21 +450,6 @@ function PosPageInner() {
     } finally {
       setBusy(false)
     }
-  }
-
-  async function openCheckout() {
-    const current = await ensureOrder()
-    if (!current) return
-    if (
-      current.status === "completed" ||
-      current.status === "cancelled" ||
-      current.paymentStatus === "paid"
-    ) {
-      toast.message("Order is already paid")
-      return
-    }
-    setPayAmount(String(num(current.total)))
-    setCheckoutOpen(true)
   }
 
   async function markServed() {
@@ -626,7 +541,6 @@ function PosPageInner() {
         api.orders.discount(token, order.id, { discountPercent: pct })
       )
       setOrder(updated)
-      setPayAmount(String(num(updated.total)))
       toast.success("Discount applied")
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Discount failed")
@@ -643,120 +557,9 @@ function PosPageInner() {
         api.orders.voidItem(token, order.id, itemId)
       )
       setOrder(updated)
-      setPayAmount(String(num(updated.total)))
       toast.success("Item voided")
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Void failed")
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function takePayment() {
-    if (!order) return
-    const method =
-      selectedPayMethod ??
-      paymentMethods.find((m) => m.code === payMethod) ??
-      null
-    if (!method) {
-      toast.error("Select a payment method")
-      return
-    }
-    if (method.affectsCashDrawer && !canUseCash(user)) {
-      toast.error("Cash drawer access required")
-      return
-    }
-    const amount = Number(payAmount)
-    if (!Number.isFinite(amount) || amount <= 0) {
-      toast.error("Enter a payment amount")
-      return
-    }
-    setBusy(true)
-    try {
-      const result = await withAuth((token) =>
-        api.payments.create(token, {
-          orderId: order.id,
-          splits: [
-            {
-              method: method.code,
-              amount,
-              tipAmount: Number(tipAmount) || 0,
-              cardLast4:
-                method.code === "card" && cardLast4 ? cardLast4 : undefined,
-              walletProvider:
-                method.code !== "card" && method.requiresReference
-                  ? payReference.trim() || method.name
-                  : undefined,
-            },
-          ],
-        })
-      )
-      const refreshed = await withAuth((token) =>
-        api.orders.get(token, order.id)
-      )
-      setOrder(refreshed)
-      if (result.remaining === 0) {
-        setCheckoutOpen(false)
-        toast.success(
-          waiterFloatMode
-            ? "Customer payment recorded"
-            : "Paid in full — order completed"
-        )
-        void refreshReceptionQueue()
-      } else {
-        toast.success(
-          `Payment recorded · remaining ${money(result.remaining)}`
-        )
-        setPayAmount(String(result.remaining))
-        void refreshReceptionQueue()
-      }
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Payment failed")
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function openReceptionOrder(queued: Order) {
-    setBusy(true)
-    try {
-      const full = await withAuth((token) => api.orders.get(token, queued.id))
-      setOrder(full)
-      setCart([])
-      setTableId(full.tableId ?? "")
-      setOrderType(full.type)
-      setPayAmount(String(num(full.total)))
-      toast.message(`Settlement: ${full.orderNumber}`)
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Could not open order"
-      )
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function settleAdvance() {
-    const current = order ?? (await ensureOrder())
-    if (!current) return
-    if (current.advanceSettledAt) {
-      toast.message("Advance already settled")
-      return
-    }
-    setBusy(true)
-    try {
-      const updated = await withAuth((token) =>
-        api.orders.settleAdvance(token, current.id)
-      )
-      setOrder(updated)
-      toast.success(
-        `Settled ${money(updated.advanceSettlementAmount ?? updated.total)} from advance — kitchen released`
-      )
-      void refreshReceptionQueue()
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Settlement failed"
-      )
     } finally {
       setBusy(false)
     }
@@ -767,60 +570,36 @@ function PosPageInner() {
     setCart([])
     setNotes("")
     setDiscountPercent("")
-    setPayAmount("")
-    setCheckoutOpen(false)
   }
 
   const canSendKitchen =
     !waiterFloatMode ||
     !!order?.advanceSettledAt ||
     order?.paymentStatus === "paid"
-  const canSettleAdvance =
-    waiterFloatMode &&
-    canRunReception &&
-    !!order &&
-    !order.advanceSettledAt &&
-    order.status !== "completed" &&
-    order.status !== "cancelled"
   const kitchenReady =
     !order ||
     order.status === "pending" ||
     order.status === "confirmed"
-  const canPay =
-    !order ||
-    (order.status !== "completed" &&
-      order.status !== "cancelled" &&
-      order.paymentStatus !== "paid")
 
   const tablePicker = orderType === "dine_in" ? (
-          <div className="flex items-center gap-3">
-            <Label className="text-xs font-medium text-[#082B60]">Table</Label>
-            <Select
-              value={tableId || null}
-              onValueChange={(v: string | null) => setTableId(v ?? "")}
-              disabled={Boolean(order)}
-              items={tables.map((t) => ({
-                value: t.id,
-                label: `${t.name} · ${t.status}`,
-              }))}
-            >
-              <SelectTrigger className="h-11 min-w-0 flex-1 rounded-xl border bg-card shadow-sm dark:border dark:border-border dark:bg-card">
-                <SelectValue placeholder="Select table" />
-              </SelectTrigger>
-              <SelectContent>
-                {tables.map((t) => (
-                  <SelectItem key={t.id} value={t.id}>
-                    {t.name} · {t.status}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          <select
+            className="pos-select"
+            aria-label="Table"
+            value={tableId}
+            disabled={Boolean(order)}
+            onChange={(e) => setTableId(e.target.value)}
+          >
+            <option value="">Select table</option>
+            {tables.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
         ) : null
 
   const orderPanel = (
     <OrderPanel
-      tablePicker={tablePicker}
       userName={user?.name ?? "Staff"}
       order={order}
       orderType={orderType}
@@ -842,17 +621,27 @@ function PosPageInner() {
       onVoidLine={voidLine}
       onHold={holdOrder}
       onSendKitchen={sendToKitchen}
-      onSettleAdvance={settleAdvance}
-      onPay={openCheckout}
+      onSendCashier={sendToCashier}
       onPrint={printTicket}
       onMarkServed={markServed}
       onNewTicket={newTicket}
+      onEditLine={(id) => {
+        const line = cart.find((l) => l.menuItemId === id)
+        setEditLineId(id)
+        setEditNote(line?.notes ?? "")
+      }}
+      canSendCashier={Boolean(
+        waiterFloatMode &&
+          (cart.length > 0 || order) &&
+          (!order ||
+            order.status === "pending" ||
+            order.status === "confirmed") &&
+          !order?.advanceSettledAt
+      )}
       canHold={!order && cart.length > 0}
       canSend={Boolean(
         (order || cart.length > 0) && kitchenReady && canSendKitchen
       )}
-      canSettleAdvance={canSettleAdvance}
-      canPay={Boolean((order || cart.length > 0) && canPay)}
       showMarkServed={Boolean(
         order &&
           ((order.status === "ready" && !waiterFloatMode) ||
@@ -870,547 +659,328 @@ function PosPageInner() {
     </> : "Restoring tickets…"}</div>
   }
 
-  const ActiveTypeIcon =
-    ORDER_TYPES.find((t) => t.value === (order?.type ?? orderType))?.icon ??
-    UtensilsCrossedIcon
+  const branchName = printSettings?.restaurantName ?? "Restaurant"
+  const waitersOnDuty = floorStaff.length
+    ? floorStaff
+    : user
+      ? [{ id: user.id, name: user.name, role: user.role }]
+      : []
+
+  async function unlockWaiter(event: React.FormEvent) {
+    event.preventDefault()
+    if (!pinFor) return
+    const key = sessionStorage.getItem("terminal.key")
+    if (!key) {
+      window.location.assign("/terminal")
+      return
+    }
+    setBusy(true)
+    setPinError("")
+    try {
+      const res = await apiRequest<AuthResponse>("/auth/pos/unlock", {
+        method: "POST",
+        body: { userId: pinFor.id, key, pin },
+      })
+      persistAuth(res.accessToken, res.user)
+      location.replace(
+        ["chef", "barista"].includes(res.user.role)
+          ? "/kds"
+          : res.user.role === "cashier"
+            ? "/cashier"
+            : "/pos"
+      )
+    } catch (error) {
+      setPinError(error instanceof Error ? error.message : "Incorrect PIN")
+      setBusy(false)
+    }
+  }
 
   return (
-    <div className="pos-workspace">
-      <section className="pos-catalog">
-        <div className="pos-intro">
-          <div><h1>Point of sale</h1><p>Operator &middot; {user?.name}</p></div>
-          {shared&&user?.terminalId&&<button disabled={busy} onClick={()=>{logout();window.location.replace("/login")}}>Switch staff</button>}
-          <Button variant="outline" disabled={busy} onClick={()=>{if(!cart.length||confirm("Clear this draft and start another order?"))newTicket()}}>+ New order</Button>
+    <div className="design-pos pos-workspace">
+      <div className="pos-head">
+        <div>
+          <h1>Point of sale</h1>
+          <p>Place orders quickly · {branchName}</p>
         </div>
-        {(user?.terminalId || user?.role === "waiter") && token && <details id="switch" ref={waiterTools} className="pos-tools"><summary>My tickets ({parked.length})</summary>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" disabled={busy || !(order || cart.length || notes)}
-              onClick={() => changeTicket()}>Park ticket</Button>
-            {parked.map((t, i) => (
-              <Button key={i} variant="secondary" disabled={busy} onClick={() => changeTicket(t)}>
-                Resume {tables.find(table => table.id === t.tableId)?.name || orderTypeLabel(t.orderType)} · {i + 1}
-              </Button>
-            ))}
-          </div>
-        </details>}
-        {waiterFloatMode ? (
-          <div className="rounded-xl border border-[#FF7900]/40 bg-[#FFF3E8] px-3 py-2 text-sm text-[#082B60]">
-            <p className="font-semibold">
-              Waiter advance: settle internally, then guest pays later
-            </p>
-            <p className="text-xs text-muted-foreground">
-              Cashier draws the bill from the waiter&apos;s opening advance to
-              release kitchen. Customer payment is a separate step after
-              service.
-            </p>
-          </div>
-        ) : null}
-
-        {canRunReception ? (
-          <div className="rounded-xl border border-[#d7e3f2] bg-white p-3 dark:bg-card">
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <p className="text-sm font-semibold text-[#061B3B]">
-                Order settlement queue
-              </p>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                disabled={busy}
-                onClick={() => void refreshReceptionQueue()}
-              >
-                Refresh
-              </Button>
-            </div>
-            {receptionQueue.length ? (
-              <ul className="space-y-2">
-                {receptionQueue.map((queued) => (
-                  <li key={queued.id}>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void openReceptionOrder(queued)}
-                      className="flex w-full items-center justify-between gap-3 rounded-lg border border-[#d7e3f2] px-3 py-2 text-left text-sm transition hover:border-[#FF7900]/50 hover:bg-[#FFF8F1]"
-                    >
-                      <span className="min-w-0">
-                        <span className="font-semibold text-[#061B3B]">
-                          {queued.orderNumber}
-                        </span>
-                        <span className="mt-0.5 block text-xs text-muted-foreground">
-                          {queued.table?.name ?? "No table"}
-                          {queued.server?.name
-                            ? ` · ${queued.server.name}`
-                            : ""}{" "}
-                          · await settle
-                        </span>
-                      </span>
-                      <span className="shrink-0 font-semibold text-[#FF7900]">
-                        {money(queued.total)}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-xs text-muted-foreground">
-                No tickets waiting for advance settlement.
-              </p>
-            )}
-          </div>
-        ) : null}
-
-        {canUseCash(user) ? (
-          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#d7e3f2] bg-white px-3 py-2 text-xs lg:flex dark:bg-card">
-            <span className="font-medium text-[#082B60]">
-              Cash {cashSession ? "open" : "closed"}
-            </span>
-            <span className="text-muted-foreground">
-              {cashSession
-                ? `since ${new Date(cashSession.openedAt).toLocaleTimeString()}`
-                : "Required for cash payments"}
-            </span>
-            <div className="ml-auto flex items-center gap-2">
-              {!cashSession ? (
-                <>
-                  <Input
-                    className="h-7 w-20"
-                    type="number"
-                    value={openingFloat}
-                    onChange={(e) => setOpeningFloat(e.target.value)}
-                    placeholder="Float"
-                  />
-                  <Button
-                    size="sm"
-                    className="h-7"
-                    disabled={busy}
-                    onClick={openCashSession}
-                  >
-                    Open
-                  </Button>
-                </>
-              ) : (
-                <>
-                  <Input
-                    className="h-7 w-24"
-                    type="number"
-                    value={closingCash}
-                    onChange={(e) => setClosingCash(e.target.value)}
-                    placeholder="Count"
-                  />
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-7"
-                    disabled={busy}
-                    onClick={closeCashSession}
-                  >
-                    Close
-                  </Button>
-                </>
-              )}
-            </div>
-          </div>
-        ) : null}
-
-        {/* Desktop: search first (tablet/desktop mock) */}
-        <div className="pos-search relative hidden md:block">
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            className="h-11 rounded-xl border-0 bg-white pl-9 shadow-sm dark:border dark:border-border dark:bg-card"
-            placeholder="Search menu items…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
-
-        {/* Mobile order context strip */}
-        <div className="flex items-center gap-3 overflow-x-auto rounded-2xl bg-white px-3 py-2.5 shadow-sm md:hidden dark:bg-card">
-          <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-[#061B3B]">
-            <ReceiptIcon className="size-3.5 text-[#FF7900]" />
-            {order?.orderNumber ?? "New order"}
-          </span>
-          <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-[#082B60]">
-            <TableIcon className="size-3.5 text-[#9CA3AF]" />
-            {order?.table?.name ?? selectedTable?.name ?? "No table"}
-          </span>
-          <span className="ml-auto inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-[#FF7900]">
-            <ActiveTypeIcon className="size-3.5" />
-            {orderTypeLabel(order?.type ?? orderType)}
-          </span>
-        </div>
-
-        <div className="pos-types grid grid-cols-3 gap-2">
-          {channels.map(({ value, label, icon: Icon }) => {
-            const active = orderType === value
-            return (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={active}
-                disabled={Boolean(order)}
-                onClick={() => setOrderType(value)}
-                className={cn(
-                  "flex items-center justify-center gap-1.5 rounded-2xl border px-2 py-3 text-xs font-semibold transition-colors sm:gap-2 sm:text-sm",
-                  active
-                    ? "border-transparent bg-[#FF7900] text-white shadow-md shadow-[#FF7900]/25"
-                    : "border-transparent bg-white text-[#082B60] shadow-sm hover:bg-white dark:border-border dark:bg-card",
-                  order && "opacity-60"
-                )}
-              >
-                <Icon className="size-4 shrink-0" />
-                <span>{label}</span>
-              </button>
-            )
-          })}
-        </div>
-
-        <div className="md:hidden">{tablePicker}</div>
-
-        {/* Mobile search (after table, per mobile mock) */}
-        <div className="relative md:hidden">
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            className="h-11 rounded-2xl border-0 bg-white pl-9 shadow-sm dark:border dark:border-border dark:bg-card"
-            placeholder="Search food or drink…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
-
-        <div className="pos-categories -mx-1 flex gap-2 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          <CategoryPill
-            active={activeCategory === "all"}
-            onClick={() => setActiveCategory("all")}
-          >
-            All
-          </CategoryPill>
-          {categories.map((cat) => (
-            <CategoryPill
-              key={cat.id}
-              active={activeCategory === cat.id}
-              onClick={() => setActiveCategory(cat.id)}
-            >
-              {cat.name}
-            </CategoryPill>
-          ))}
-        </div>
-
-        <div className="pos-products">
-          {filteredItems.map((item) => (
-            <article
-              key={item.id}
-              className="overflow-hidden rounded-2xl bg-white shadow-sm dark:border dark:border-border dark:bg-card"
-            >
-              <MenuItemImage
-                src={item.imageUrl}
-                alt={item.name}
-                className="pos-photo w-full"
-              />
-              <div className="flex items-center justify-between gap-1 p-2 sm:p-3">
-                <div className="min-w-0">
-                  <p className="line-clamp-2 break-words text-sm font-bold text-[#111827]">
-                    {item.name}
-                  </p>
-                  <p className="mt-0.5 text-sm font-bold tabular-nums text-[#FF7900]">
-                    {money(item.price)}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => addToCart(item)}
-                  className="q-press flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#FF7900] text-white shadow-md shadow-[#FF7900]/30 hover:bg-[#e56d00]"
-                  aria-label={`Add ${item.name}`}
-                >
-                  <PlusIcon className="size-5 stroke-[2.5]" />
-                </button>
-              </div>
-            </article>
-          ))}
-          {filteredItems.length === 0 ? (
-            <p className="col-span-full py-10 text-center text-sm text-muted-foreground">
-              No available items match your filters.
-            </p>
+        <div className="pos-head-actions">
+          {shared ? (
+            <Link className="pos-btn" href="/terminal">
+              Switch waiter
+            </Link>
           ) : null}
-        </div>
-      </section>
-
-      <aside className="pos-ticket">
-        {orderPanel}
-      </aside>
-
-      {(cartCount > 0 || order) && (
-        <div
-          className={cn(
-            "fixed inset-x-3 z-40 md:hidden",
-            MOBILE_CART_BAR_BOTTOM
-          )}
-        >
           <button
             type="button"
-            onClick={() => setMobileOrderOpen(true)}
-            className="pos-cart flex w-full items-center gap-2 rounded-2xl bg-[#12283e] px-4 py-3.5 text-white shadow-2xl"
+            className="pos-btn"
+            disabled={busy}
+            onClick={() => {
+              if (!cart.length || confirm("Clear this draft and start another order?"))
+                newTicket()
+            }}
           >
-            <ShoppingBagIcon className="size-5 shrink-0 text-white/90" />
-            <span className="min-w-0 truncate text-sm font-medium text-white/90">
-              {order
-                ? order.orderNumber
-                : `${cartCount} item${cartCount === 1 ? "" : "s"}`}
-            </span>
-            <span className="ml-auto shrink-0 text-lg font-bold tabular-nums">
-              {money(displayTotal)}
-            </span>
-            <span className="shrink-0 rounded-xl bg-[#FF7900] px-3.5 py-2 text-sm font-semibold">
-              View order →
-            </span>
+            <PlusIcon className="size-4" />
+            New order
           </button>
         </div>
-      )}
+      </div>
 
-      <Sheet open={mobileOrderOpen} onOpenChange={setMobileOrderOpen}>
-        <SheetContent
-          side="bottom"
-          className="max-h-[90dvh] rounded-t-2xl p-0 sm:max-w-none"
-          showCloseButton
-        >
-          <SheetHeader className="sr-only">
-            <SheetTitle>Current order</SheetTitle>
-          </SheetHeader>
-          <div className="flex h-[88dvh] flex-col overflow-hidden">
-            {orderPanel}
+      <div className="pos-operator-row">
+        {waitersOnDuty.map((person) => (
+          <button
+            key={person.id}
+            type="button"
+            className={"pos-chip" + (person.id === user?.id ? " active" : "")}
+            disabled={busy || person.locked}
+            onClick={() => {
+              if (person.id === user?.id) return
+              if (cart.length || order) {
+                toast.error("Place or clear the current order before switching")
+                return
+              }
+              if (!sessionStorage.getItem("terminal.key")) {
+                window.location.assign("/terminal")
+                return
+              }
+              setPinFor(person)
+              setPin("")
+              setPinError("")
+            }}
+          >
+            <span className="pos-avatar">{initials(person.name)}</span>
+            {person.name}
+          </button>
+        ))}
+        <span className="pos-chip">
+          <ShieldCheckIcon className="size-3.5" />
+          Operator: <b>{user?.name ?? "Staff"}</b>
+        </span>
+      </div>
+      {(user?.terminalId || user?.role === "waiter") && token ? (
+        <details id="switch" ref={waiterTools} className="pos-ops">
+          <summary className="pos-muted">My tickets ({parked.length})</summary>
+          <div className="pos-operator-row">
+            <button
+              type="button"
+              className="pos-btn"
+              disabled={busy || !(order || cart.length || notes)}
+              onClick={() => changeTicket()}
+            >
+              Park ticket
+            </button>
+            {parked.map((t, i) => (
+              <button
+                key={i}
+                type="button"
+                className="pos-chip"
+                disabled={busy}
+                onClick={() => changeTicket(t)}
+              >
+                Resume{" "}
+                {tables.find((table) => table.id === t.tableId)?.name ||
+                  orderTypeLabel(t.orderType)}{" "}
+                · {i + 1}
+              </button>
+            ))}
           </div>
-        </SheetContent>
-      </Sheet>
+        </details>
+      ) : null}
 
-      <Dialog open={checkoutOpen} onOpenChange={setCheckoutOpen}>
-        <DialogContent
-          className="grid-cols-1 gap-4 p-4 sm:p-6"
-          style={{
-            inset: 0,
-            margin: "auto",
-            translate: "none",
-            width: "min(28rem, 100% - 1.5rem)",
-            height: "fit-content",
-            maxHeight: "calc(100dvh - 1.5rem)",
-            overflowY: "auto",
-            overscrollBehavior: "contain",
-          }}
+      <div className="pos-layout">
+        <section className="pos-panel">
+          <div className="pos-panel-body">
+            <div className="pos-channel-row">
+              <div className="pos-tabs">
+                {channels.map(({ value, label }) => (
+                  <button
+                    key={value}
+                    type="button"
+                    className={orderType === value ? "active" : ""}
+                    disabled={Boolean(order)}
+                    onClick={() => setOrderType(value)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {tablePicker}
+            </div>
+            <label className="pos-search">
+              <SearchIcon className="size-4" />
+              <input
+                placeholder="Search menu items or SKU"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </label>
+            <div className="pos-pills">
+              <button
+                type="button"
+                className={activeCategory === "all" ? "active" : ""}
+                onClick={() => setActiveCategory("all")}
+              >
+                All
+              </button>
+              {categories.map((cat) => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  className={activeCategory === cat.id ? "active" : ""}
+                  onClick={() => setActiveCategory(cat.id)}
+                >
+                  {cat.name}
+                </button>
+              ))}
+            </div>
+            <div className="pos-product-grid">
+              {filteredItems.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className="pos-product"
+                  onClick={() => addToCart(item)}
+                >
+                  <MenuItemImage
+                    src={item.imageUrl}
+                    alt={item.name}
+                    className="pos-product-photo"
+                  />
+                  <div className="pos-product-body">
+                    <b>{item.name}</b>
+                    <span className="pos-muted">
+                      {item.category?.name ??
+                        categories.find((c) => c.id === item.categoryId)?.name ??
+                        ""}
+                    </span>
+                    <div className="pos-price-row">
+                      <strong>{money(item.price)}</strong>
+                      <span className="pos-add">
+                        <PlusIcon className="size-3.5" />
+                      </span>
+                    </div>
+                  </div>
+                </button>
+              ))}
+            </div>
+            {filteredItems.length === 0 ? (
+              <p className="pos-empty">No menu items</p>
+            ) : null}
+          </div>
+        </section>
+
+        <section
+          className={cn("pos-panel pos-cart-panel", mobileOrderOpen && "show-mobile")}
         >
+          {orderPanel}
+        </section>
+      </div>
+
+      <div className="pos-mobile-cart">
+        <div>
+          <b>{order ? order.orderNumber : `${cartCount} item(s)`}</b>
+          <div className="pos-muted">{money(displayTotal)}</div>
+        </div>
+        <button
+          type="button"
+          className="pos-btn primary"
+          onClick={() => setMobileOrderOpen((open) => !open)}
+        >
+          {mobileOrderOpen ? "Hide cart" : "View cart"}
+        </button>
+      </div>
+
+      <Dialog
+        open={Boolean(editLineId)}
+        onOpenChange={(open) => {
+          if (!open) setEditLineId(null)
+        }}
+      >
+        <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              {waiterFloatMode ? "Record customer payment" : "Checkout"}
+              Customize {cart.find((l) => l.menuItemId === editLineId)?.name}
             </DialogTitle>
-            <DialogDescription className="break-words">
-              {order
-                ? waiterFloatMode
-                  ? `Guest payment for ${order.orderNumber}${
-                      order.server?.name
-                        ? ` · Waiter ${order.server.name}`
-                        : ""
-                    } (does not settle advance)`
-                  : `Collect payment for ${order.orderNumber}${
-                      order.server?.name
-                        ? ` · Waiter ${order.server.name}`
-                        : ""
-                    }`
-                : "Collect payment"}
-            </DialogDescription>
+            <DialogDescription>Kitchen note for this item.</DialogDescription>
           </DialogHeader>
-          <div className="grid min-w-0 grid-cols-1 gap-4">
-            {waiterFloatMode &&
-            order?.serverId &&
-            hasRole(user, ["owner", "manager", "cashier"]) ? (
-              <div className="rounded-xl border border-[#d7e3f2] bg-muted/40 px-3 py-2 text-sm">
-                <p className="text-muted-foreground">
-                  Guest payment needs an open advance for this waiter (issue in
-                  Settings → Order flow). Settlement from advance is a separate
-                  action on the ticket.
-                </p>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="mt-2"
-                  disabled={busy}
-                  onClick={async () => {
-                    if (!order.serverId) return
-                    setBusy(true)
-                    try {
-                      await withAuth((token) =>
-                        api.waiterFloats.open(token, {
-                          waiterId: order.serverId,
-                          openingFloat: Number(openingFloat) || 500,
-                        })
-                      )
-                      toast.success(
-                        `Advance issued for ${order.server?.name ?? "waiter"}`
-                      )
-                    } catch (error) {
-                      toast.error(
-                        error instanceof Error
-                          ? error.message
-                          : "Could not issue advance"
-                      )
-                    } finally {
-                      setBusy(false)
-                    }
-                  }}
-                >
-                  Issue advance
-                  {order.server?.name ? ` · ${order.server.name}` : ""}
-                </Button>
-              </div>
-            ) : null}
-            <fieldset className="min-w-0">
-              <legend className="mb-2 font-medium">Payment method</legend>
-              <div className="flex flex-wrap gap-2">
-                {selectablePayMethods.map((method) => (
-                  <label
-                    key={method.id}
-                    className="flex min-w-[5.5rem] flex-1 cursor-pointer"
-                  >
-                    <input
-                      type="radio"
-                      className="peer sr-only"
-                      name="payment-method"
-                      value={method.code}
-                      checked={payMethod === method.code}
-                      onChange={() => setPayMethod(method.code)}
-                    />
-                    <span className="flex min-h-11 w-full items-center justify-center rounded-xl border px-2 py-1 text-center text-sm font-semibold leading-tight peer-checked:border-[#FF7900] peer-checked:bg-[#FFF3E8] peer-checked:text-[#082B60] peer-focus-visible:ring-2 peer-focus-visible:ring-ring">
-                      {method.name}
-                    </span>
-                  </label>
-                ))}
-                {!selectablePayMethods.length ? (
-                  <p className="text-sm text-muted-foreground">
-                    No payment methods available.
-                  </p>
-                ) : null}
-              </div>
-            </fieldset>
-            <div className="grid grid-cols-2 gap-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="pay-Amount">Amount</Label>
-                <Input
-                  id="pay-Amount"
-                  className="h-11 min-w-0"
-                  inputMode="decimal"
-                  type="number"
-                  step="0.01"
-                  value={payAmount}
-                  onChange={(e) => setPayAmount(e.target.value)}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="pay-Tip">Tip</Label>
-                <Input
-                  id="pay-Tip"
-                  className="h-11 min-w-0"
-                  inputMode="decimal"
-                  type="number"
-                  step="0.01"
-                  value={tipAmount}
-                  onChange={(e) => setTipAmount(e.target.value)}
-                />
-              </div>
-            </div>
-            {selectedPayMethod?.affectsCashDrawer ? (
-              <div className="grid grid-cols-2 gap-2">
-                <div className="space-y-1.5">
-                  <Label htmlFor="cash-received">Cash received</Label>
-                  <Input
-                    id="cash-received"
-                    className="h-11 min-w-0"
-                    inputMode="decimal"
-                    type="number"
-                    step="0.01"
-                    value={cashReceived}
-                    onChange={(e) => setCashReceived(e.target.value)}
-                    placeholder={payAmount || "0"}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label>Change due</Label>
-                  <div className="flex h-11 items-center rounded-lg border bg-muted/40 px-3 text-sm font-semibold">
-                    {payChangeDue != null && payChangeDue >= 0
-                      ? money(payChangeDue)
-                      : "—"}
-                  </div>
-                </div>
-              </div>
-            ) : null}
-            {selectedPayMethod?.code === "card" ? (
-              <Input
-                className="h-11 min-w-0"
-                inputMode="numeric"
-                aria-label="Last four digits of the card"
-                placeholder="Card last 4"
-                maxLength={4}
-                value={cardLast4}
-                onChange={(e) => setCardLast4(e.target.value)}
-              />
-            ) : null}
-            {selectedPayMethod &&
-            selectedPayMethod.requiresReference &&
-            selectedPayMethod.code !== "card" ? (
-              <Input
-                className="h-11 min-w-0"
-                aria-label="Payment reference"
-                placeholder={`${selectedPayMethod.name} reference (optional)`}
-                value={payReference}
-                onChange={(e) => setPayReference(e.target.value)}
-              />
-            ) : null}
-          </div>
-          <DialogFooter className="[&_button]:min-h-11">
-            <Button
-              variant="outline"
-              onClick={() => setCheckoutOpen(false)}
-            >
+          <Textarea
+            value={editNote}
+            onChange={(e) => setEditNote(e.target.value)}
+            placeholder="Kitchen note"
+          />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditLineId(null)}>
               Cancel
             </Button>
             <Button
-              disabled={busy}
-              className="bg-[#FF7900] text-white hover:bg-[#e56d00]"
-              onClick={takePayment}
+              onClick={() => {
+                if (!editLineId) return
+                setCart((prev) =>
+                  prev.map((line) =>
+                    line.menuItemId === editLineId
+                      ? { ...line, notes: editNote }
+                      : line
+                  )
+                )
+                setEditLineId(null)
+              }}
             >
-              {waiterFloatMode ? "Record customer payment" : "Take payment"}
+              Apply options
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <Dialog
+        open={Boolean(pinFor)}
+        onOpenChange={(open) => {
+          if (!open) setPinFor(null)
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Unlock {pinFor?.name}</DialogTitle>
+            <DialogDescription>
+              Enter this waiter&apos;s {pinDigits}-digit PIN.
+            </DialogDescription>
+          </DialogHeader>
+          <form className="grid gap-3" onSubmit={(event) => void unlockWaiter(event)}>
+            <Input
+              autoFocus
+              required
+              name="pin"
+              type="password"
+              inputMode="numeric"
+              autoComplete="off"
+              minLength={pinDigits}
+              maxLength={pinDigits}
+              value={pin}
+              onChange={(event) => setPin(event.target.value)}
+              aria-label="Waiter PIN"
+            />
+            {pinError ? (
+              <p className="text-sm text-destructive" role="alert">
+                {pinError}
+              </p>
+            ) : null}
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setPinFor(null)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={busy}>
+                Unlock POS
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
     </div>
   )
 }
 
-function CategoryPill({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean
-  onClick: () => void
-  children: React.ReactNode
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={cn(
-        "shrink-0 rounded-full px-4 py-2 text-sm font-semibold shadow-sm transition-colors",
-        active
-          ? "bg-[#FF7900] text-white shadow-[#FF7900]/25"
-          : "bg-white text-[#082B60] hover:bg-white dark:bg-card"
-      )}
-    >
-      {children}
-    </button>
-  )
-}
-
 function OrderPanel({
-  tablePicker,
   userName,
   order,
   orderType,
@@ -1432,18 +1002,16 @@ function OrderPanel({
   onVoidLine,
   onHold,
   onSendKitchen,
-  onSettleAdvance,
-  onPay,
+  onSendCashier,
   onPrint,
   onMarkServed,
   onNewTicket,
+  onEditLine,
   canHold,
   canSend,
-  canSettleAdvance,
-  canPay,
+  canSendCashier,
   showMarkServed,
 }: {
-  tablePicker: React.ReactNode
   userName: string
   order: Order | null
   orderType: OrderType
@@ -1465,290 +1033,230 @@ function OrderPanel({
   onVoidLine: (itemId: string) => void
   onHold: () => void
   onSendKitchen: () => void
-  onSettleAdvance: () => void
-  onPay: () => void
+  onSendCashier: () => void
   onPrint: () => void
   onMarkServed: () => void
   onNewTicket: () => void
+  onEditLine: (menuItemId: string) => void
   canHold: boolean
   canSend: boolean
-  canSettleAdvance: boolean
-  canPay: boolean
+  canSendCashier: boolean
   showMarkServed: boolean
 }) {
   const type = order?.type ?? orderType
-  const TypeIcon =
-    ORDER_TYPES.find((t) => t.value === type)?.icon ?? UtensilsCrossedIcon
+  const locationLabel =
+    type === "dine_in"
+      ? (order?.table?.name ?? selectedTableName ?? "No table")
+      : orderTypeLabel(type)
+  const empty = !order && cart.length === 0
+  const qty = order
+    ? order.items.reduce((sum, item) => sum + item.quantity, 0)
+    : cart.reduce((sum, line) => sum + line.quantity, 0)
 
   return (
-    <div className="ticket-body flex h-full min-h-0 flex-col bg-white dark:bg-card">
-      <div className="flex items-center justify-between gap-3 px-4 pt-4 pb-2">
-        <p className="text-xl font-bold text-[#111827]">
-          {order?.orderNumber ?? "New order"}
-        </p>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFF3E8] px-3 py-1 text-xs font-semibold text-[#FF7900]">
-          <TypeIcon className="size-3.5" />
-          {orderTypeLabel(type)}
-        </span>
-      </div>
-
-      <div className="flex flex-wrap gap-2 px-4 pb-3">
-        {(order?.table?.name || selectedTableName) && type === "dine_in" ? (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F3F4F6] px-3 py-1.5 text-xs font-medium text-[#082B60]">
-            <TableIcon className="size-3.5" />
-            {order?.table?.name ?? selectedTableName}
+    <>
+      <div className="pos-panel-head">
+        <div>
+          <h2>Current order</h2>
+          <span className="pos-muted">
+            {locationLabel} · {userName}
+            {order ? ` · ${order.orderNumber}` : ""}
           </span>
-        ) : null}
-        <span className="rounded-full bg-[#F3F4F6] px-3 py-1.5 text-xs font-medium text-[#082B60]">
-          Staff: {userName}
-        </span>
-        {order ? (
-          <>
-            <Badge variant="outline" className="capitalize">
-              {order.status}
-            </Badge>
-            <Badge variant="secondary" className="capitalize">
-              {order.paymentStatus ?? "unpaid"}
-            </Badge>
-            {waiterFloatMode && order.advanceSettledAt ? (
-              <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100">
-                Advance settled
-              </Badge>
-            ) : null}
-            {waiterFloatMode && !order.advanceSettledAt ? (
-              <Badge variant="outline" className="border-amber-400 text-amber-800">
-                Awaiting settlement
-              </Badge>
-            ) : null}
-          </>
-        ) : null}
+        </div>
+        <button
+          type="button"
+          className="pos-icon-btn"
+          aria-label="Clear order"
+          onClick={onNewTicket}
+        >
+          <Trash2Icon className="size-4" />
+        </button>
       </div>
-
-      {tablePicker && <div className="hidden px-4 pb-2 md:block">{tablePicker}</div>}
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4">
-        {!order && cart.length === 0 ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">
-            Tap + on menu items to build the order.
-          </p>
-        ) : null}
-
-        {!order
-          ? cart.map((line) => (
-              <div
-                key={line.menuItemId}
-                className="ticket-line flex items-center gap-2"
-              >
-                <MenuItemImage
-                  src={line.imageUrl}
-                  alt={line.name}
-                  className="size-12 shrink-0 rounded-xl"
-                />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium text-[#061B3B]">
-                    {line.name}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {money(line.price)}
-                  </p>
+      <div className="pos-panel-body">
+        {empty ? (
+          <div className="pos-empty">
+            <h3>Add items to the order</h3>
+          </div>
+        ) : !order ? (
+          cart.map((line) => (
+            <div key={line.menuItemId} className="pos-cart-item">
+              <MenuItemImage
+                src={line.imageUrl}
+                alt={line.name}
+                className="pos-cart-thumb"
+              />
+              <div className="grow">
+                <b>{line.name}</b>
+                <div className="pos-muted">{money(line.price)}</div>
+                <button
+                  type="button"
+                  className="pos-edit"
+                  onClick={() => onEditLine(line.menuItemId)}
+                >
+                  Edit options
+                </button>
+                {line.notes ? (
+                  <div className="pos-muted">{line.notes}</div>
+                ) : null}
+              </div>
+              <div className="pos-stepper">
+                <button
+                  type="button"
+                  aria-label="Decrease"
+                  onClick={() => onBumpQty(line.menuItemId, -1)}
+                >
+                  <MinusIcon className="size-3.5" />
+                </button>
+                <b>{line.quantity}</b>
+                <button
+                  type="button"
+                  aria-label="Increase"
+                  onClick={() => onBumpQty(line.menuItemId, 1)}
+                >
+                  <PlusIcon className="size-3.5" />
+                </button>
+              </div>
+            </div>
+          ))
+        ) : (
+          order.items.map((item) => (
+            <div key={item.id} className="pos-cart-item">
+              <div className="grow">
+                <b>
+                  {item.quantity}× {item.name}
+                </b>
+                <div className="pos-muted capitalize">
+                  {item.status}
+                  {item.notes ? ` · ${item.notes}` : ""}
                 </div>
-                <div className="flex items-center gap-1.5">
+                {allowVoid && item.status !== "voided" ? (
                   <button
                     type="button"
-                    className="flex size-7 items-center justify-center rounded-full border border-[#d7e3f2] text-[#082B60]"
-                    onClick={() => onBumpQty(line.menuItemId, -1)}
+                    className="pos-edit"
+                    onClick={() => onVoidLine(item.id)}
                   >
-                    <MinusIcon className="size-3.5" />
+                    Void
                   </button>
-                  <span className="w-5 text-center text-sm font-semibold tabular-nums">
-                    {line.quantity}
-                  </span>
-                  <button
-                    type="button"
-                    className="flex size-7 items-center justify-center rounded-full border border-[#d7e3f2] text-[#082B60]"
-                    onClick={() => onBumpQty(line.menuItemId, 1)}
-                  >
-                    <PlusIcon className="size-3.5" />
-                  </button>
-                </div>
-                <p className="w-16 text-right text-sm font-semibold tabular-nums text-[#061B3B]">
-                  {money(line.price * line.quantity)}
-                </p>
+                ) : null}
               </div>
-            ))
-          : order.items.map((item) => (
-              <div key={item.id} className="flex items-start gap-3">
-                <div className="min-w-0 flex-1">
-                  <p className="font-medium text-[#061B3B]">
-                    {item.quantity}× {item.name}
-                  </p>
-                  <p className="text-xs capitalize text-muted-foreground">
-                    {item.status}
-                    {item.notes ? ` · ${item.notes}` : ""}
-                  </p>
-                  {allowVoid && item.status !== "voided" ? (
-                    <button
-                      type="button"
-                      className="mt-0.5 text-xs text-destructive underline-offset-2 hover:underline"
-                      onClick={() => onVoidLine(item.id)}
-                    >
-                      Void
-                    </button>
-                  ) : null}
-                </div>
-                <p className="text-sm font-semibold tabular-nums">
-                  {money(item.lineTotal)}
-                </p>
-              </div>
-            ))}
+              <strong>{money(item.lineTotal)}</strong>
+            </div>
+          ))
+        )}
 
         {!order ? (
-          <Textarea
+          <textarea
+            className="pos-notes"
             value={notes}
             onChange={(e) => onNotesChange(e.target.value)}
             placeholder="Add order notes…"
-            className="min-h-16 resize-none rounded-xl"
           />
         ) : order.notes ? (
-          <p className="rounded-xl bg-[#F5F8FC] px-3 py-2 text-xs text-muted-foreground">
-            {order.notes}
-          </p>
+          <p className="pos-muted">{order.notes}</p>
         ) : null}
-      </div>
 
-      <div className="space-y-3 border-t border-[#d7e3f2] px-4 py-4">
-        <div className="space-y-1 text-sm">
-          <Row label="Subtotal" value={money(displaySubtotal)} />
-          <Row label="Discount" value={money(displayDiscount)} />
-          {order ? <Row label="Tax" value={money(order.taxAmount)} /> : null}
-          <Row label="Total" value={money(displayTotal)} bold />
+        <div className="pos-cart-total">
+          <div className="row pos-muted">
+            <span>Subtotal</span>
+            <b>{money(displaySubtotal)}</b>
+          </div>
+          {displayDiscount ? (
+            <div className="row pos-muted" style={{ marginTop: 6 }}>
+              <span>Discount</span>
+              <b>{money(displayDiscount)}</b>
+            </div>
+          ) : null}
+          {order ? (
+            <div className="row pos-muted" style={{ marginTop: 6 }}>
+              <span>Tax</span>
+              <b>{money(order.taxAmount)}</b>
+            </div>
+          ) : null}
+          <div className="row" style={{ marginTop: 10 }}>
+            <b>Total</b>
+            <h2>{money(displayTotal)}</h2>
+          </div>
         </div>
 
         {order && canDiscount ? (
-          <div className="flex gap-2">
+          <div className="pos-head-actions" style={{ marginTop: 12 }}>
             <Input
               type="number"
               placeholder="% discount"
               value={discountPercent}
               onChange={(e) => onDiscountPercentChange(e.target.value)}
             />
-            <Button
-              variant="outline"
+            <button
+              type="button"
+              className="pos-btn"
               disabled={busy}
               onClick={onApplyDiscount}
             >
               Apply
-            </Button>
+            </button>
           </div>
         ) : null}
 
-        {waiterFloatMode ? (
-          <p className="rounded-lg bg-[#FFF3E8] px-3 py-2 text-xs text-[#082B60]">
-            {canSettleAdvance
-              ? "Cashier: settle from waiter advance to release kitchen. Guest payment is separate."
-              : order?.advanceSettledAt
-                ? "Kitchen released from advance. Record customer payment when the guest pays."
-                : "Awaiting cashier settlement from waiter advance."}
-            {!canSend && !order?.advanceSettledAt
-              ? " Send to Kitchen stays locked until settled."
-              : null}
-          </p>
-        ) : null}
-
-        {canSettleAdvance ? (
-          <Button
-            className="h-12 w-full bg-[#FF7900] text-base text-white hover:bg-[#e56d00]"
-            disabled={busy}
-            onClick={onSettleAdvance}
-          >
-            <WalletIcon className="size-4" />
-            Receive {money(displayTotal)} & release to kitchen
-          </Button>
-        ) : null}
-
-        <Button
-          className={cn(
-            "h-12 w-full text-base",
-            canSettleAdvance
-              ? "border border-[#d7e3f2] bg-white text-[#082B60] hover:bg-[#F5F8FC]"
-              : "bg-[#FF7900] text-white hover:bg-[#e56d00]"
-          )}
-          variant={canSettleAdvance ? "outline" : "default"}
-          disabled={busy || !canPay}
-          onClick={onPay}
-        >
-          <CreditCardIcon className="size-4" />
+        <div className={cn("pos-note", waiterFloatMode && "warn")}>
           {waiterFloatMode
-            ? `Record customer payment ${money(displayTotal)}`
-            : `Pay ${money(displayTotal)}`}
-        </Button>
+            ? "Internal waiter advance settlement is required before kitchen release."
+            : "Order goes straight to kitchen; collect payment after service."}
+        </div>
 
-        <div className="grid grid-cols-[2fr_3fr] gap-2">
-          <Button
-            variant="outline"
-            className="h-11"
-            disabled={busy || !canHold}
+        {waiterFloatMode && (!order || !order.advanceSettledAt) ? (
+          <button
+            type="button"
+            className="pos-btn primary full"
+            disabled={busy || qty === 0 || Boolean(order)}
+            onClick={onSendCashier}
+          >
+            <SendIcon className="size-4" />
+            {order ? "Awaiting cashier settlement" : "Send to cashier"}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="pos-btn primary full"
+            disabled={busy || !canSend}
+            onClick={onSendKitchen}
+          >
+            <SendIcon className="size-4" />
+            Send to kitchen
+          </button>
+        )}
+
+        {canHold ? (
+          <button
+            type="button"
+            className="pos-btn full"
+            style={{ marginTop: 8 }}
+            disabled={busy}
             onClick={onHold}
           >
             <PauseIcon className="size-4" />
             Hold
-          </Button>
-          <Button
-            variant="outline"
-            className="h-11"
-            disabled={busy || !canSend}
-            onClick={onSendKitchen}
-          >
-            <ChefHatIcon className="size-4" />
-            {waiterFloatMode && !canSend
-              ? "Awaiting settlement"
-              : "Send to Kitchen"}
-          </Button>
-        </div>
+          </button>
+        ) : null}
 
         {order ? (
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" onClick={onPrint}>
+          <div className="pos-head-actions" style={{ marginTop: 10 }}>
+            <button type="button" className="pos-btn" onClick={onPrint}>
               Print
-            </Button>
+            </button>
             {showMarkServed ? (
-              <Button
-                variant="outline"
-                size="sm"
+              <button
+                type="button"
+                className="pos-btn"
                 disabled={busy}
                 onClick={onMarkServed}
               >
-                {waiterFloatMode ? "Mark served & close" : "Mark served"}
-              </Button>
+                Mark served
+              </button>
             ) : null}
-            <Button variant="ghost" size="sm" onClick={onNewTicket}>
-              New ticket
-            </Button>
           </div>
         ) : null}
       </div>
-    </div>
-  )
-}
-
-function Row({
-  label,
-  value,
-  bold,
-}: {
-  label: string
-  value: string
-  bold?: boolean
-}) {
-  return (
-    <div
-      className={cn(
-        "flex justify-between",
-        bold ? "text-base font-semibold text-[#061B3B]" : "text-muted-foreground"
-      )}
-    >
-      <span>{label}</span>
-      <span className="tabular-nums text-foreground">{value}</span>
-    </div>
+    </>
   )
 }
 

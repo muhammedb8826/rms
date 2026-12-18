@@ -32,8 +32,8 @@ const colors = ["#f38b34", "#25466a", "#6395bb", "#16845b", "#8961bf"]
 const shortcuts = [
   ["/terminal", "Shared waiter terminal", Users],
   ["/kds", "Kitchen display", ChefHat],
-  ["/pos#cashier", "Cashier queue", Wallet],
-  ["/settings/tools#flow", "Waiter advance balances", Banknote],
+  ["/cashier", "Cashier queue", Wallet],
+  ["/advances", "Waiter advance balances", Banknote],
   ["/menu", "Manage menu", BookOpen],
   ["/settings#workflow", "Order workflow settings", Settings],
 ] as const
