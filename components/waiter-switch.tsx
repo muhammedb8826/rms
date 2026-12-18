@@ -1,183 +1,259 @@
 "use client"
-
 import * as React from "react"
-import { toast } from "sonner"
+import { apiRequest, resolveMediaUrl } from "@/lib/api/client"
+import { persistAuth } from "@/lib/api/auth-storage"
+import type { AuthResponse } from "@/lib/api/types"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { apiRequest } from "@/lib/api/client"
-import { clearAuth, persistAuth, getStoredUser } from "@/lib/api/auth-storage"
-import type { AuthResponse } from "@/lib/api/types"
-
-type Seat = { userId: string; name: string; key: string; expiresAt: string }
-const rosterKey = "pos.waiters"
-
-function roster(): Seat[] {
-  const seats: Seat[] = JSON.parse(sessionStorage.getItem(rosterKey) || "[]")
-  return seats.filter((s) => Date.parse(s.expiresAt) > Date.now())
-}
-
-function PinInput() {
-  return (
-    <Input
-      aria-label="Six-digit PIN"
-      name="pin"
-      type="password"
-      autoComplete="off"
-      placeholder="6-digit PIN"
-      inputMode="numeric"
-      pattern="[0-9]{6}"
-      maxLength={6}
-      required
-    />
-  )
-}
-
-export function WaiterSwitch({
-  token,
-  disabled,
-  name,
-}: {
-  token: string
-  disabled: boolean
+type Person = {
+  id: string
   name: string
-}) {
-  const [editing, setEditing] = React.useState(false)
-  const [saving, setSaving] = React.useState(false)
-
-  async function enroll(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const body = Object.fromEntries(new FormData(event.currentTarget))
-    setSaving(true)
+  avatarUrl?: string
+  role: string
+  approval: boolean
+  locked: boolean
+}
+type Roster = { people: Person[]; name: string; digits: number }
+function load() {
+  return apiRequest<Roster>("/auth/pos/roster", {
+    method: "POST",
+    body: { key: sessionStorage.getItem("terminal.key") },
+  })
+}
+export function WaiterPicker() {
+  const [data, set] = React.useState<Roster>()
+  const [person, select] = React.useState<Person>()
+  const [busy, wait] = React.useState(false)
+  const [error, fail] = React.useState("")
+  const [search, filter] = React.useState("")
+  React.useEffect(() => {
+    if (!sessionStorage.getItem("terminal.key")) return
+    load()
+      .then(set)
+      .catch((e) => fail(e.message))
+  }, [])
+  if (!data) return error ? <p role="alert">{error}</p> : null
+  const people = data.people.filter(
+    (p) => !p.approval && p.name.toLowerCase().includes(search.toLowerCase()),
+  )
+  async function unlock(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (busy) return
+    const form = e.currentTarget
+    const pin = new FormData(form).get("pin")
+    form.reset()
+    wait(true)
+    fail("")
     try {
-      const seat = await apiRequest<Seat>("/auth/pos/enroll", {
+      const res = await apiRequest<AuthResponse>("/auth/pos/unlock", {
         method: "POST",
-        token,
-        body,
+        body: {
+          userId: person?.id,
+          key: sessionStorage.getItem("terminal.key"),
+          pin,
+        },
       })
-      const others = roster().filter((s) => s.userId !== seat.userId)
-      const user = getStoredUser()
-      if (!user || user.id !== seat.userId) throw new Error("Sign in again")
-      clearAuth()
-      sessionStorage.setItem(rosterKey, JSON.stringify([...others, seat]))
-      persistAuth(token, user)
-      setEditing(false)
-      toast.success("PIN enabled for 12 hours in this tab")
+      persistAuth(res.accessToken, res.user)
+      location.replace(
+        ["chef", "barista"].includes(res.user.role) ? "/kds" : "/pos",
+      )
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not enable PIN")
-    } finally {
-      setSaving(false)
+      fail(e instanceof Error ? e.message : "Sign in failed")
+      wait(false)
+      load()
+        .then(set)
+        .catch(() => set(undefined))
     }
   }
-
   return (
-    <div className="rounded-xl border bg-card p-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <strong className="mr-auto text-sm">{name}</strong>
-        <Button
-          variant="outline"
-          disabled={saving || disabled}
-          onClick={() => setEditing(!editing)}
-        >
-          {editing ? "Cancel" : "Set PIN"}
-        </Button>
-        <Button
-          disabled={saving || disabled}
-          onClick={() => {
-            clearAuth()
-            window.location.replace("/login")
-          }}
-        >
-          Switch waiter
-        </Button>
+    <div className="space-y-3 border-b pb-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-bold">{data.name}</h2>
+        {person && (
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={() => {
+              select(undefined)
+              fail("")
+            }}
+          >
+            Change staff
+          </Button>
+        )}
       </div>
-      {editing && (
-        <form onSubmit={enroll} className="mt-3 grid gap-2 sm:grid-cols-2">
-          
-          <PinInput />
-          <Button type="submit" disabled={saving || disabled}>
-            Enable for 12 hours
+      {person ? (
+        <form className="space-y-3" onSubmit={unlock}>
+          <p>
+            Welcome, <strong>{person.name}</strong>
+          </p>
+          <Input
+            className="h-14 text-center text-xl tracking-[0.45em]"
+            autoFocus
+            required
+            name="pin"
+            type="password"
+            aria-label="Staff PIN"
+            autoComplete="off"
+            inputMode="numeric"
+            minLength={data.digits}
+            maxLength={data.digits}
+            pattern={"[0-9]{" + data.digits + "}"}
+          />
+          <Button
+            type="submit"
+            disabled={busy}
+            className="h-12 w-full bg-orange-600 text-white hover:bg-orange-700"
+          >
+            Unlock with {data.digits}-digit PIN
           </Button>
         </form>
+      ) : (
+        <>
+          {data.people.length > 6 && (
+            <Input
+              placeholder="Find your name"
+              value={search}
+              onChange={(e) => filter(e.target.value)}
+            />
+          )}
+          <div className="grid max-h-[45dvh] grid-cols-2 gap-2 overflow-y-auto">
+            {people.map((p) => (
+              <button
+                key={p.id}
+                disabled={p.locked}
+                onClick={() => {
+                  select(p)
+                  fail("")
+                }}
+                className="flex min-w-0 flex-col items-center gap-1 rounded-xl border p-3 hover:border-orange-500 disabled:opacity-60"
+              >
+                {p.avatarUrl ? (
+                  <img
+                    className="size-12 rounded-full object-cover"
+                    src={resolveMediaUrl(p.avatarUrl) || undefined}
+                    alt=""
+                  />
+                ) : (
+                  <span className="grid size-12 place-items-center rounded-full bg-orange-100 text-xl font-bold text-orange-800">
+                    {p.name[0]}
+                  </span>
+                )}
+                <strong className="max-w-full truncate">{p.name}</strong>
+                <span className="text-xs capitalize">
+                  {p.locked ? "Locked" : p.role}
+                </span>
+              </button>
+            ))}
+          </div>
+          {!people.length && (
+            <p className="text-sm">
+              No matching profiles. Ask a manager to assign access.
+            </p>
+          )}
+        </>
+      )}
+      {error && (
+        <p className="text-sm text-destructive" role="alert">
+          {error}
+        </p>
       )}
     </div>
   )
 }
-
-export function WaiterPicker({
-  terminal = false,
-}: { terminal?: boolean } = {}) {
-  const [seats, setSeats] = React.useState<Seat[]>([])
-  const [selected, select] = React.useState<Seat>()
-  const [busy, setBusy] = React.useState(false)
+export function ApprovalDialog() {
+  const ref = React.useRef<HTMLDialogElement>(null)
+  const [data, set] = React.useState<Roster>()
+  const [action, title] = React.useState("")
+  const answer = React.useRef<((value: unknown) => void) | null>(null)
   React.useEffect(() => {
-    setSeats(roster())
-  }, [])
-
-  async function unlock(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!selected || busy) return
-    const form = event.currentTarget
-    const pin = new FormData(form).get("pin")
-    form.reset()
-    setBusy(true)
-    try {
-      const { userId, key } = selected
-      const res = await apiRequest<AuthResponse>("/auth/pos/unlock", {
-        method: "POST",
-        body: { userId, key, pin },
-      })
-      persistAuth(res.accessToken, res.user)
-      window.location.replace("/pos")
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not sign in")
-      setBusy(false)
+    function open(event: Event) {
+      const { resolve, path } = (event as CustomEvent).detail
+      if (answer.current) {
+        resolve(null)
+        return
+      }
+      answer.current = resolve
+      title(
+        path.endsWith("refund")
+          ? "Refund"
+          : path.endsWith("void") ||
+              path.endsWith("status") ||
+              path.includes("/items/")
+            ? "Void or cancel"
+            : "Discount",
+      )
+      set(undefined)
+      ref.current?.showModal()
+      load()
+        .then(set)
+        .catch(() => ref.current?.close())
     }
-  }
-
-  if (!seats.length)
-    return terminal ? (
-      <p className="config-info">
-        No waiters enrolled in this tab. Sign in as a waiter and set a six-digit
-        PIN to start a shared shift.
-      </p>
-    ) : null
+    window.addEventListener("manager-approval", open)
+    return () => window.removeEventListener("manager-approval", open)
+  }, [])
+  const supervisors = data?.people.filter((p) => p.approval && !p.locked)
   return (
-    <section className="mb-5 space-y-3 border-b pb-5">
-      <h2 className="font-semibold">Choose a waiter</h2>
-      <div className={terminal ? "terminal-seats" : "grid grid-cols-2 gap-2"}>
-        {seats.map((s) => (
-          <Button
-            key={s.userId}
-            type="button"
-            disabled={busy}
-            variant={selected === s ? "default" : "outline"}
-            onClick={() => select(s)}
-          >
-            {terminal && (
-              <span>
-                {s.name
-                  .split(" ")
-                  .slice(0, 2)
-                  .map((n) => n[0])
-                  .join("")}
-              </span>
-            )}
-            {s.name}
-          </Button>
-        ))}
-      </div>
-      {selected && (
+    <dialog
+      ref={ref}
+      className="fixed inset-0 m-auto w-[min(92vw,24rem)] rounded-2xl bg-card p-5 text-card-foreground backdrop:bg-black/50"
+      onClose={() => {
+        answer.current?.(null)
+        answer.current = null
+        set(undefined)
+      }}
+    >
+      <h2 className="mb-4 text-lg font-bold">
+        {action} &middot; Manager approval
+      </h2>
+      {!data ? (
+        <p>Loading...</p>
+      ) : supervisors?.length ? (
         <form
-          key={selected.userId}
-          onSubmit={unlock}
-          className="mx-auto flex max-w-md gap-2"
+          className="grid gap-3"
+          onSubmit={(e) => {
+            e.preventDefault()
+            const values = new FormData(e.currentTarget)
+            answer.current?.({ id: values.get("id"), pin: values.get("pin") })
+            answer.current = null
+            ref.current?.close()
+          }}
         >
-          <PinInput />
-          <Button type="submit" disabled={busy}>
-            Open POS
-          </Button>
+          <select
+            name="id"
+            aria-label="Manager"
+            className="h-12 rounded-lg border bg-background px-3"
+          >
+            {supervisors.map((p) => (
+              <option value={p.id} key={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+          <Input
+            required
+            autoFocus
+            name="pin"
+            placeholder="Manager PIN"
+            type="password"
+            autoComplete="off"
+            inputMode="numeric"
+            minLength={data.digits}
+            maxLength={data.digits}
+            pattern={"[0-9]{" + data.digits + "}"}
+          />
+          <Button type="submit">Approve</Button>
         </form>
+      ) : (
+        <p>A manager must set an approval PIN on this terminal first.</p>
       )}
-    </section>
+      <Button
+        className="mt-2 w-full"
+        variant="outline"
+        onClick={() => ref.current?.close()}
+      >
+        Cancel
+      </Button>
+    </dialog>
   )
 }

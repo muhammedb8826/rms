@@ -79,7 +79,7 @@ function allowed(user: AuthUser, id: string) {
   if (id === "recipes") return hasRole(user, RECIPE_ROLES)
   if (["customers", "reservations"].includes(id))
     return hasRole(user, CRM_ROLES)
-  if (id === "waiters") return user.role === "waiter"
+  if (id === "waiters") return false
   return (
     ["pos", "orders", "tables", "cashier"].includes(id) &&
     hasRole(user, POS_ROLES)
@@ -87,7 +87,7 @@ function allowed(user: AuthUser, id: string) {
 }
 
 export const RestaurantContext = React.createContext<RestaurantSettings | null>(
-  null
+  null,
 )
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, token, ready, logout } = useRequireAuth()
@@ -159,7 +159,7 @@ function Workspace({
     }))
     .filter((g) => g.items.length)
   const pages = nav.flatMap((g) =>
-    g.items.map((i) => ({ ...i, group: g.label }))
+    g.items.map((i) => ({ ...i, group: g.label })),
   )
   const active =
     pages.find((i) => i.url === path + hash) ??
@@ -313,9 +313,21 @@ function Workspace({
             {String(
               config?.preferences?.general?.["Default branch"] ||
                 config?.restaurantName ||
-                "Main branch"
+                "Main branch",
             )}
           </span>
+          {user.terminalId && (
+            <button
+              type="button"
+              title="Lock and switch staff"
+              onClick={() => {
+                logout()
+                location.replace("/login")
+              }}
+            >
+              Lock
+            </button>
+          )}
           <ThemeToggle />
           {manager && (
             <Link href="/workspace/notifications" aria-label="Notifications">
@@ -380,7 +392,7 @@ function Workspace({
               .filter((p) =>
                 (p.group + " " + p.title)
                   .toLowerCase()
-                  .includes(term.toLowerCase())
+                  .includes(term.toLowerCase()),
               )
               .map((p) => (
                 <Link

@@ -20,6 +20,8 @@ export function getStoredUser(): AuthUser | null {
 }
 
 export function persistAuth(accessToken: string, user: AuthUser) {
+  localStorage.removeItem(TOKEN_KEY)
+  localStorage.removeItem(USER_KEY)
   authStorage().setItem(TOKEN_KEY, accessToken)
   authStorage().setItem(USER_KEY, JSON.stringify(user))
 }
@@ -30,5 +32,5 @@ export function clearAuth() {
 }
 
 function authStorage() {
-  return sessionStorage.getItem("pos.waiters") ? sessionStorage : localStorage
+  return sessionStorage
 }

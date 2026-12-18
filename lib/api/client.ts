@@ -84,11 +84,25 @@ export async function apiRequest<T>(
     headers.Authorization = `Bearer ${token}`
   }
 
-  const response = await fetch(buildUrl(path, query), {
-    method,
-    headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  })
+  const send = () =>
+    fetch(buildUrl(path, query), {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    })
+  let response = await send()
+  if (response.status === 428 && token && typeof window !== "undefined") {
+    const approval = await new Promise<{ id: string; pin: string } | null>(
+      (resolve) =>
+        window.dispatchEvent(
+          new CustomEvent("manager-approval", { detail: { resolve, path } }),
+        ),
+    )
+    if (!approval) throw Error("Approval cancelled")
+    headers["x-supervisor"] = approval.id
+    headers["x-supervisor-pin"] = approval.pin
+    response = await send()
+  }
 
   if (response.status === 204) {
     return undefined as T

@@ -7,7 +7,9 @@ import { ChevronRightIcon, ReceiptIcon } from "lucide-react"
 
 import { useApi } from "@/hooks/use-api"
 import { api } from "@/lib/api"
-import type { Order } from "@/lib/api/types"
+import { useAuth } from "@/components/auth-provider"
+import { Button } from "@/components/ui/button"
+import type { Order, Payment } from "@/lib/api/types"
 import { money } from "@/lib/format"
 import {
   EmptyState,
@@ -21,6 +23,61 @@ import { cn } from "@/lib/utils"
 
 export default function OrdersPage() {
   const { withAuth } = useApi()
+  const { user } = useAuth()
+  const canRefund =
+    user?.role === "owner" ||
+    ((user?.role === "manager" ||
+      (user?.terminalId && user.role === "cashier")) &&
+      user.permissions?.includes("payments.refund"))
+  const [review, show] = React.useState<{ id: string; payments: Payment[] }>()
+  const [busy, wait] = React.useState(false)
+  async function reviewRefund(order: Order) {
+    if (review?.id === order.id) {
+      show(undefined)
+      return
+    }
+    wait(true)
+    try {
+      const payments = await withAuth((t) => api.payments.forOrder(t, order.id))
+      show({
+        id: order.id,
+        payments: payments.filter((p) => p.status === "completed"),
+      })
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Cannot load payments")
+    } finally {
+      wait(false)
+    }
+  }
+  async function refund(e: React.FormEvent<HTMLFormElement>, p: Payment) {
+    e.preventDefault()
+    const reason = String(
+      new FormData(e.currentTarget).get("reason") || "",
+    ).trim()
+    if (
+      !reason ||
+      busy ||
+      !confirm("Record a full refund of " + money(p.amount) + "?")
+    )
+      return
+    wait(true)
+    try {
+      const result = await withAuth((t) =>
+        api.payments.refund(t, p.id, { reason, amount: Number(p.amount) }),
+      )
+      setOrders((list) =>
+        list.map((o) =>
+          o.id === result.order.id ? { ...o, ...result.order } : o,
+        ),
+      )
+      show(undefined)
+      toast.success("Refund recorded")
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Refund failed")
+    } finally {
+      wait(false)
+    }
+  }
   const [orders, setOrders] = React.useState<Order[]>([])
   const [loading, setLoading] = React.useState(true)
   const [search, setSearch] = React.useState("")
@@ -65,7 +122,7 @@ export default function OrdersPage() {
             href="/pos"
             className={cn(
               buttonVariants(),
-              "bg-[#FF7900] text-white hover:bg-[#e56d00]"
+              "bg-[#FF7900] text-white hover:bg-[#e56d00]",
             )}
           >
             New order
@@ -148,6 +205,55 @@ export default function OrdersPage() {
                 </p>
                 <ChevronRightIcon className="size-4 text-muted-foreground" />
               </Link>
+              {canRefund &&
+                ["paid", "partially_paid"].includes(
+                  order.paymentStatus || "",
+                ) && (
+                  <section className="space-y-2 px-4 pb-3">
+                    <Button
+                      disabled={busy}
+                      variant="outline"
+                      onClick={() => reviewRefund(order)}
+                    >
+                      {review?.id === order.id
+                        ? "Close refund"
+                        : "Review refund"}
+                    </Button>
+                    {review?.id === order.id && (
+                      <>
+                        <p className="text-sm text-muted-foreground">
+                          This records the refund in RMS. Return funds through
+                          the original payment method separately.
+                        </p>
+                        {!review.payments.length && (
+                          <p>No refundable payments.</p>
+                        )}
+                        {review.payments.map((p) => (
+                          <form
+                            key={p.id}
+                            className="flex flex-col gap-2 sm:flex-row"
+                            onSubmit={(e) => refund(e, p)}
+                          >
+                            <input
+                              className="h-11 min-w-0 flex-1 rounded-lg border bg-background px-3"
+                              name="reason"
+                              placeholder="Reason for refund"
+                              required
+                              maxLength={180}
+                            />
+                            <Button
+                              disabled={busy}
+                              type="submit"
+                              variant="destructive"
+                            >
+                              Refund {money(p.amount)} ({p.method})
+                            </Button>
+                          </form>
+                        ))}
+                      </>
+                    )}
+                  </section>
+                )}
             </li>
           ))}
         </ul>

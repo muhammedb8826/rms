@@ -85,6 +85,8 @@ export interface RolePermissions {
 }
 
 export interface AuthUser {
+ terminalId?:string
+ terminalTimeout?:number
   id: string
   name: string
   email: string

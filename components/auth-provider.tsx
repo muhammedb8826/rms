@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import { ApprovalDialog } from "@/components/waiter-switch"
+import { getApiBaseUrl } from "@/lib/api/client"
 import { useRouter } from "next/navigation"
 
 import {
@@ -31,17 +33,71 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   const logout = React.useCallback(() => {
+    if (getStoredUser()?.terminalId)
+      void fetch(getApiBaseUrl() + "/auth/pos/lock", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + getStoredToken() },
+        keepalive: true,
+      }).catch(() => {})
     clearAuth()
     setToken(null)
     setUser(null)
   }, [])
 
+  React.useEffect(() => {
+    if (!user?.terminalId || !token) return
+    const delay = (user.terminalTimeout || 30) * 1000
+    let timer: number
+    let last = 0
+    let stopped = false
+    function lock() {
+      if (stopped) return
+      stopped = true
+      logout()
+      location.replace("/login")
+    }
+    function touch() {
+      const now = Date.now()
+      if (stopped) return
+      if (last && now - last >= delay) {
+        lock()
+        return
+      }
+      last = now
+      clearTimeout(timer)
+      timer = window.setTimeout(lock, delay)
+      if (now - sent < Math.min(4000, delay / 3)) return
+      sent = now
+      fetch(getApiBaseUrl() + "/auth/pos/touch", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token },
+      })
+        .then((r) => {
+          if (!r.ok) lock()
+        })
+        .catch(lock)
+    }
+    let sent = 0
+    const events = ["pointerdown", "keydown", "wheel", "touchmove"]
+    events.forEach((name) => window.addEventListener(name, touch))
+    touch()
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+      events.forEach((name) => window.removeEventListener(name, touch))
+    }
+  }, [token, user, logout])
   const value = React.useMemo(
     () => ({ user, token, ready, logout }),
     [user, token, ready, logout],
   )
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+  return (
+    <AuthContext.Provider value={value}>
+      {children}
+      {user?.terminalId && <ApprovalDialog />}
+    </AuthContext.Provider>
+  )
 }
 
 export function useAuth() {

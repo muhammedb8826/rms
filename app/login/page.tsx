@@ -102,6 +102,7 @@ export default function Login() {
         <h1 className="text-2xl font-bold">
           <span className="text-orange-500">Q</span>enenia RMS
         </h1>
+        {!busy && <WaiterPicker />}
         <p className="text-sm text-muted-foreground">
           Sign in with your restaurant staff account.
         </p>
@@ -123,7 +124,7 @@ export default function Login() {
         >
           {busy ? "Signing in..." : "Sign in with Keycloak"}
         </Button>
-        {!busy && <WaiterPicker />}
+
       </section>
     </main>
   )

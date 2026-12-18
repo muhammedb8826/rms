@@ -48,8 +48,6 @@ import {
 } from "@/components/ui/sheet"
 import { Textarea } from "@/components/ui/textarea"
 
-import { clearAuth } from "@/lib/api/auth-storage"
-import { WaiterSwitch } from "@/components/waiter-switch"
 import { useApi } from "@/hooks/use-api"
 import { api } from "@/lib/api"
 import type {
@@ -149,7 +147,7 @@ function PosPageInner() {
     cart: CartLine[]
     orderId?: string
   }
-  const storageKey = user?.role === "waiter" ? "pos.tickets." + user.id : ""
+  const storageKey = user?.terminalId || user?.role === "waiter" ? "pos.tickets." + user.id : ""
   const [parked, setParked] = React.useState<Ticket[]>([])
   const [loadedKey, setLoadedKey] = React.useState("")
   const [restoreError, setRestoreError] = React.useState(false)
@@ -309,20 +307,7 @@ function PosPageInner() {
     window.addEventListener("hashchange",openTools)
     return ()=>window.removeEventListener("hashchange",openTools)
   },[loadedKey])
-  React.useEffect(()=>{
-    if(!shared||user?.role!=="waiter"||busy||!sessionStorage.getItem("pos.waiters"))return
-    const seconds=Number(workflow?.["Shared terminal timeout (seconds)"]??printSettings?.preferences?.["staff-config"]?.["POS operator timeout (seconds)"])
-    if(!Number.isFinite(seconds)||seconds<10)return
-    let timer:number
-    function reset(){
-      window.clearTimeout(timer)
-      timer=window.setTimeout(()=>{clearAuth();window.location.replace("/login")},seconds*1000)
-    }
-    const events=["pointerdown","keydown","input","wheel","touchmove"]
-    events.forEach(type=>window.addEventListener(type,reset))
-    reset()
-    return ()=>{window.clearTimeout(timer);events.forEach(type=>window.removeEventListener(type,reset))}
-  },[shared,workflow,printSettings,user,busy])
+
   const selectedPayMethod = React.useMemo(
     () => paymentMethods.find((m) => m.code === payMethod) ?? null,
     [paymentMethods, payMethod]
@@ -529,7 +514,7 @@ function PosPageInner() {
       )
       setOrder(updated)
       toast.success("Sent to kitchen")
-      if(shared && user?.role==="waiter" && workflow?.["Lock terminal after order confirmation"]){clearAuth();window.location.replace("/login")}
+      if(shared && user?.terminalId && workflow?.["Lock terminal after order confirmation"]){logout();window.location.replace("/login")}
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Send failed")
     } finally {
@@ -882,7 +867,6 @@ function PosPageInner() {
     return <div className="p-6">{restoreError ? <>
       <p>Unable to restore ticket.</p>
       <Button onClick={() => window.location.reload()}>Retry</Button>
-      {token && user && <WaiterSwitch name={user.name} token={token} disabled={false} />}
     </> : "Restoring tickets…"}</div>
   }
 
@@ -895,11 +879,10 @@ function PosPageInner() {
       <section className="pos-catalog">
         <div className="pos-intro">
           <div><h1>Point of sale</h1><p>Operator &middot; {user?.name}</p></div>
-          {shared&&user?.role==="waiter"&&<button disabled={busy} onClick={()=>{logout();window.location.replace("/login")}}>Switch waiter</button>}
+          {shared&&user?.terminalId&&<button disabled={busy} onClick={()=>{logout();window.location.replace("/login")}}>Switch staff</button>}
           <Button variant="outline" disabled={busy} onClick={()=>{if(!cart.length||confirm("Clear this draft and start another order?"))newTicket()}}>+ New order</Button>
         </div>
-        {user?.role === "waiter" && token && <details id="switch" ref={waiterTools} className="pos-tools"><summary>Waiter & tickets ({parked.length})</summary>
-          {shared&&<WaiterSwitch token={token} name={user.name} disabled={busy} />}
+        {(user?.terminalId || user?.role === "waiter") && token && <details id="switch" ref={waiterTools} className="pos-tools"><summary>My tickets ({parked.length})</summary>
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" disabled={busy || !(order || cart.length || notes)}
               onClick={() => changeTicket()}>Park ticket</Button>
