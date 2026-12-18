@@ -37,8 +37,9 @@ import {
 import { groups } from "@/lib/workspace.json"
 
 const targets: Record<string, string> = {
-  reports: "/dashboard/analytics",
+  reports: "/reports",
   dashboard: "/dashboard",
+  live: "/live",
   pos: "/pos",
   waiters: "/terminal",
   tables: "/floor",
@@ -46,22 +47,31 @@ const targets: Record<string, string> = {
   reservations: "/reservations",
   kitchen: "/kds",
   bar: "/kds#bar",
-  expedite: "/kds#all",
+  expedite: "/kds#expedite",
   cashier: "/cashier",
   receipts: "/receipts",
   advances: "/advances",
   "cash-sessions": "/cash-sessions",
   "menu-items": "/menu",
+  availability: "/availability",
+  publishing: "/publishing",
   recipes: "/recipes",
   stock: "/inventory",
   ingredients: "/inventory#ingredients",
   "purchase-orders": "/inventory#purchases",
+  finance: "/finance",
   staff: "/staff",
-  shifts: "/staff#schedule",
+  shifts: "/shifts",
   attendance: "/staff#payroll",
   compensation: "/staff#payroll",
+  performance: "/performance",
   customers: "/customers",
+  "digital-menu": "/digital-menu",
   settings: "/settings",
+  roles: "/roles",
+  devices: "/terminal",
+  sync: "/sync",
+  notifications: "/notifications",
 }
 const icons = [
   LayoutDashboard,
@@ -75,7 +85,7 @@ const icons = [
 ]
 function allowed(user: AuthUser, id: string) {
   if (hasRole(user, MANAGEMENT_ROLES)) return true
-  if (id === "dashboard") return canViewDashboard(user)
+  if (id === "dashboard" || id === "live") return canViewDashboard(user)
   if (["kitchen", "bar", "expedite"].includes(id))
     return hasRole(user, KDS_ROLES)
   if (id === "recipes") return hasRole(user, RECIPE_ROLES)

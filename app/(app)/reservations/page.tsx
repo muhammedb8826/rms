@@ -1,24 +1,18 @@
 "use client"
 
 import * as React from "react"
-import { CalendarDaysIcon, PlusIcon } from "lucide-react"
+import { Building2, CalendarDays, CheckCircle2, Plus, Users } from "lucide-react"
 import { toast } from "sonner"
 
 import { useApi } from "@/hooks/use-api"
 import { api } from "@/lib/api"
 import type { Reservation, RestaurantTable } from "@/lib/api/types"
 import {
-  EmptyState,
-  Field,
-  ListShell,
-  Metric,
-  PageFrame,
-  PageHeader,
-  PageToolbar,
-  ViewModeToggle,
-  useViewMode,
-} from "@/components/page"
-import { Badge } from "@/components/ui/badge"
+  DesignHeading,
+  DesignMetrics,
+  DesignStatus,
+} from "@/components/design-ui"
+import { Field } from "@/components/page"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -36,20 +30,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
 
 export default function ReservationsPage() {
   const { withAuth } = useApi()
   const [reservations, setReservations] = React.useState<Reservation[]>([])
   const [tables, setTables] = React.useState<RestaurantTable[]>([])
-  const [statusFilter, setStatusFilter] = React.useState<string>("all")
+  const [statusFilter, setStatusFilter] = React.useState("all")
   const [search, setSearch] = React.useState("")
   const [loading, setLoading] = React.useState(true)
   const [createOpen, setCreateOpen] = React.useState(false)
@@ -62,7 +48,6 @@ export default function ReservationsPage() {
     notes: "",
   })
   const [busy, setBusy] = React.useState(false)
-  const [viewMode, setViewMode] = useViewMode("rms.reservations.view", "table")
 
   const load = React.useCallback(async () => {
     setLoading(true)
@@ -95,8 +80,6 @@ export default function ReservationsPage() {
       )
     })
   }, [reservations, search, statusFilter])
-
-  const bookedCount = reservations.filter((r) => r.status === "booked").length
 
   async function createReservation(e: React.FormEvent) {
     e.preventDefault()
@@ -154,219 +137,132 @@ export default function ReservationsPage() {
     }
   }
 
+  const confirmed = reservations.filter((r) => r.status === "booked").length
+  const guests = reservations.reduce((sum, r) => sum + r.partySize, 0)
+
   return (
-    <PageFrame>
-      <PageHeader
-        eyebrow="Front of house"
-        eyebrowIcon={<CalendarDaysIcon className="size-3.5 text-[#FF7900]" />}
+    <div className="design-page">
+      <DesignHeading
         title="Reservations"
-        description="Book parties, assign tables, and seat guests from one board."
+        description="Manage table bookings and guest arrival."
         actions={
-          <Button
-            className="q-press gap-2 bg-[#FF7900] text-white hover:bg-[#e56d00]"
+          <button
+            type="button"
+            className="overview-link design-primary"
             onClick={() => setCreateOpen(true)}
           >
-            <PlusIcon className="size-4" />
-            Book table
-          </Button>
+            <Plus size={16} />
+            New reservation
+          </button>
         }
       />
-
-      <div className="q-fade-in grid gap-3 sm:grid-cols-3">
-        <Metric
-          label="Total bookings"
-          value={String(reservations.length)}
-          hint="All statuses"
-          tone="navy"
-        />
-        <Metric
-          label="Awaiting seat"
-          value={String(bookedCount)}
-          hint="Booked now"
-          tone="orange"
-        />
-        <Metric
-          label="Tables"
-          value={String(tables.length)}
-          hint="On floor plan"
-          tone="soft"
-        />
-      </div>
-
-      <PageToolbar
-        search={{
-          value: search,
-          onChange: setSearch,
-          placeholder: "Search guest, phone, or table",
-        }}
-        filters={
-          <Select
-            value={statusFilter}
-            onValueChange={(v: string | null) => setStatusFilter(v ?? "all")}
-            items={[
-              { value: "all", label: "All statuses" },
-              { value: "booked", label: "Booked" },
-              { value: "seated", label: "Seated" },
-              { value: "cancelled", label: "Cancelled" },
-              { value: "completed", label: "Completed" },
-              { value: "no_show", label: "No show" },
-            ]}
-          >
-            <SelectTrigger className="w-[160px]">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All statuses</SelectItem>
-              <SelectItem value="booked">Booked</SelectItem>
-              <SelectItem value="seated">Seated</SelectItem>
-              <SelectItem value="cancelled">Cancelled</SelectItem>
-              <SelectItem value="completed">Completed</SelectItem>
-              <SelectItem value="no_show">No show</SelectItem>
-            </SelectContent>
-          </Select>
-        }
-        actions={<ViewModeToggle value={viewMode} onChange={setViewMode} />}
+      <DesignMetrics
+        items={[
+          { label: "Bookings", value: reservations.length, icon: CalendarDays },
+          { label: "Confirmed", value: confirmed, icon: CheckCircle2 },
+          { label: "Guests", value: guests, icon: Users },
+          { label: "Tables", value: tables.length, icon: Building2 },
+        ]}
       />
-
-      <ListShell
-        title="Reservation board"
-        subtitle={
-          loading ? "Loading…" : `${filtered.length} shown`
-        }
-      >
-        {loading ? (
-          <div className="px-5 py-12 text-center text-sm text-muted-foreground">
-            Loading reservations…
-          </div>
-        ) : filtered.length === 0 ? (
-          <div className="p-5">
-            <EmptyState
-              icon={<CalendarDaysIcon className="size-5" />}
-              title="No reservations"
-              description="Book the next party or clear filters to see more."
-              action={
-                <Button
-                  className="bg-[#FF7900] text-white hover:bg-[#e56d00]"
-                  onClick={() => setCreateOpen(true)}
-                >
-                  Book table
-                </Button>
-              }
+      <section className="design-panel">
+        <header className="design-toolbar">
+          <label className="design-search">
+            <input
+              type="search"
+              placeholder="Search bookings"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
             />
-          </div>
-        ) : viewMode === "grid" ? (
-          <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3">
-            {filtered.map((r) => (
-              <article
-                key={r.id}
-                className="q-interactive space-y-3 rounded-xl border border-border bg-card p-4"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="font-semibold">{r.guestName}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {r.guestPhone ?? "No phone"}
-                    </p>
-                  </div>
-                  <Badge variant="outline" className="capitalize">
-                    {r.status.replace("_", " ")}
-                  </Badge>
-                </div>
-                <p className="text-sm text-muted-foreground">
-                  {new Date(r.reservedAt).toLocaleString()}
-                </p>
-                <p className="text-sm">
-                  Party {r.partySize}
-                  {r.table?.name ? ` · ${r.table.name}` : ""}
-                </p>
-                {r.status === "booked" ? (
-                  <div className="flex gap-2">
-                    <Button
-                      size="sm"
-                      className="flex-1 bg-[#082B60] text-white hover:bg-[#061B3B]"
-                      onClick={() => seat(r.id)}
-                    >
-                      Seat
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => cancel(r.id)}
-                    >
-                      Cancel
-                    </Button>
-                  </div>
-                ) : null}
-              </article>
-            ))}
-          </div>
+          </label>
+          <select
+            aria-label="Status"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+          >
+            <option value="all">All statuses</option>
+            {["booked", "seated", "cancelled", "completed", "no_show"].map(
+              (status) => (
+                <option key={status} value={status}>
+                  {status.replace("_", " ")}
+                </option>
+              )
+            )}
+          </select>
+        </header>
+        {loading ? (
+          <p className="design-empty">Loading reservations…</p>
         ) : (
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow className="hover:bg-transparent">
-                  <TableHead>Guest</TableHead>
-                  <TableHead>When</TableHead>
-                  <TableHead>Party</TableHead>
-                  <TableHead>Table</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
+          <div className="register-scroll">
+            <table>
+              <thead>
+                <tr>
+                  {[
+                    "Reference",
+                    "Guest",
+                    "Date & time",
+                    "Guests",
+                    "Table",
+                    "Status",
+                    "",
+                  ].map((c) => (
+                    <th key={c}>{c}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
                 {filtered.map((r) => (
-                  <TableRow key={r.id} className="hover:bg-muted/40">
-                    <TableCell className="font-medium">
-                      {r.guestName}
-                      {r.guestPhone ? (
-                        <span className="block text-xs text-muted-foreground">
-                          {r.guestPhone}
-                        </span>
-                      ) : null}
-                    </TableCell>
-                    <TableCell>
+                  <tr key={r.id}>
+                    <td data-label="Reference">
+                      <b>{r.id.slice(0, 8).toUpperCase()}</b>
+                    </td>
+                    <td data-label="Guest">
+                      <b>{r.guestName}</b>
+                      <div className="text-xs text-muted-foreground">
+                        {r.guestPhone || "No phone"}
+                      </div>
+                    </td>
+                    <td data-label="Date & time">
                       {new Date(r.reservedAt).toLocaleString()}
-                    </TableCell>
-                    <TableCell>{r.partySize}</TableCell>
-                    <TableCell>{r.table?.name ?? "—"}</TableCell>
-                    <TableCell>
-                      <Badge variant="outline" className="capitalize">
-                        {r.status.replace("_", " ")}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="space-x-2 text-right">
-                      {r.status === "booked" ? (
-                        <>
-                          <Button
-                            size="sm"
-                            className="bg-[#082B60] text-white hover:bg-[#061B3B]"
-                            onClick={() => seat(r.id)}
-                          >
-                            Seat
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => cancel(r.id)}
-                          >
-                            Cancel
-                          </Button>
-                        </>
-                      ) : null}
-                    </TableCell>
-                  </TableRow>
+                    </td>
+                    <td data-label="Guests">{r.partySize}</td>
+                    <td data-label="Table">{r.table?.name || "Unassigned"}</td>
+                    <td data-label="Status">
+                      <DesignStatus value={r.status.replace("_", " ")} />
+                    </td>
+                    <td>
+                      <div className="flex gap-2">
+                        {r.status === "booked" && (
+                          <>
+                            <Button size="sm" onClick={() => seat(r.id)}>
+                              Seat
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => cancel(r.id)}
+                            >
+                              Cancel
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
                 ))}
-              </TableBody>
-            </Table>
+              </tbody>
+            </table>
+            {!filtered.length && (
+              <p className="design-empty">No reservations match these filters.</p>
+            )}
           </div>
         )}
-      </ListShell>
+      </section>
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent className="sm:max-w-md">
           <form onSubmit={createReservation}>
             <DialogHeader>
-              <DialogTitle>Book a table</DialogTitle>
+              <DialogTitle>New reservation</DialogTitle>
               <DialogDescription>
                 Capture party details and optional table assignment.
               </DialogDescription>
@@ -413,7 +309,9 @@ export default function ReservationsPage() {
               <Field label="Table (optional)">
                 <Select
                   value={form.tableId || null}
-                  onValueChange={(v: string | null) => setForm({ ...form, tableId: v ?? "" })}
+                  onValueChange={(v: string | null) =>
+                    setForm({ ...form, tableId: v ?? "" })
+                  }
                   items={tables.map((t) => ({
                     value: t.id,
                     label: `${t.name} · ${t.capacity} seats`,
@@ -447,17 +345,13 @@ export default function ReservationsPage() {
               >
                 Cancel
               </Button>
-              <Button
-                type="submit"
-                disabled={busy}
-                className="bg-[#FF7900] text-white hover:bg-[#e56d00]"
-              >
+              <Button type="submit" disabled={busy} className="design-primary">
                 Confirm booking
               </Button>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
-    </PageFrame>
+    </div>
   )
 }

@@ -8,6 +8,7 @@ import { useApi } from "@/hooks/use-api"
 import { api } from "@/lib/api"
 import type { MenuCategory, MenuItem, PrepStation } from "@/lib/api/types"
 import { money, num } from "@/lib/format"
+import { DesignHeading, DesignMetrics } from "@/components/design-ui"
 import { MediaImageField } from "@/components/media-image-field"
 import { MenuItemImage } from "@/components/menu-item-image"
 import {
@@ -208,12 +209,10 @@ export default function MenuPage() {
   }
 
   return (
-    <PageFrame>
-      <PageHeader
-        eyebrow="Kitchen catalog"
-        eyebrowIcon={<SquareMenuIcon className="size-3.5 text-[#FF7900]" />}
-        title="Menu"
-        description="Categories, prices, prep stations, and 86 status for service."
+    <div className="design-page">
+      <DesignHeading
+        title="Menu items"
+        description="Create items, set pricing and preparation details, then publish to the POS."
         actions={
           <>
             <Button
@@ -225,36 +224,23 @@ export default function MenuPage() {
               Category
             </Button>
             <Button
-              className="q-press gap-2 bg-[#FF7900] text-white hover:bg-[#e56d00]"
+              className="design-primary gap-2"
               onClick={() => setItemOpen(true)}
             >
               <PlusIcon className="size-4" />
-              Add item
+              Add menu item
             </Button>
           </>
         }
       />
-
-      <div className="q-fade-in grid gap-3 sm:grid-cols-3">
-        <Metric
-          label="Items"
-          value={String(items.length)}
-          hint="In current view"
-          tone="navy"
-        />
-        <Metric
-          label="Available"
-          value={String(availableCount)}
-          hint="Ready to sell"
-          tone="orange"
-        />
-        <Metric
-          label="Categories"
-          value={String(categories.length)}
-          hint="Menu sections"
-          tone="soft"
-        />
-      </div>
+      <DesignMetrics
+        items={[
+          { label: "Menu items", value: items.length, icon: SquareMenuIcon },
+          { label: "Published", value: availableCount, icon: TagsIcon },
+          { label: "Hidden items", value: items.length - availableCount, icon: SquareMenuIcon },
+          { label: "Categories", value: categories.length, icon: TagsIcon },
+        ]}
+      />
 
       <PageToolbar
         search={{
@@ -628,6 +614,6 @@ export default function MenuPage() {
           </form>
         </DialogContent>
       </Dialog>
-    </PageFrame>
+    </div>
   )
 }

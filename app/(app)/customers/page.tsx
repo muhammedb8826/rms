@@ -7,6 +7,7 @@ import { toast } from "sonner"
 import { useApi } from "@/hooks/use-api"
 import { api } from "@/lib/api"
 import type { Customer } from "@/lib/api/types"
+import { DesignHeading } from "@/components/design-ui"
 import {
   EmptyState,
   Field,
@@ -103,15 +104,13 @@ export default function CustomersPage() {
   }
 
   return (
-    <PageFrame>
-      <PageHeader
-        eyebrow="Guest CRM"
-        eyebrowIcon={<ContactIcon className="size-3.5 text-[#FF7900]" />}
+    <div className="design-page">
+      <DesignHeading
         title="Customers"
         description="Keep guest contacts handy for reservations, POS, and follow-ups."
         actions={
           <Button
-            className="q-press gap-2 bg-[#FF7900] text-white hover:bg-[#e56d00]"
+            className="design-primary gap-2"
             onClick={() => setCreateOpen(true)}
           >
             <PlusIcon className="size-4" />
@@ -267,6 +266,6 @@ export default function CustomersPage() {
           </form>
         </DialogContent>
       </Dialog>
-    </PageFrame>
+    </div>
   )
 }

@@ -30,6 +30,7 @@ import type {
   User,
 } from "@/lib/api/types"
 import { money, num } from "@/lib/format"
+import { DesignHeading, DesignMetrics } from "@/components/design-ui"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -250,25 +251,12 @@ export default function StaffPage() {
   const onShiftNow = attendance.filter((a) => !a.clockOut).length
 
   return (
-    <div className="staff-page relative flex flex-col gap-5 p-4 lg:p-6">
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 h-48 bg-[radial-gradient(ellipse_at_top,_rgba(255,121,0,0.12),_transparent_55%),radial-gradient(ellipse_at_20%_0%,_rgba(8,43,96,0.12),_transparent_45%)]"
+    <div className="design-page staff-page relative flex flex-col gap-5">
+      <DesignHeading
+        title="Employees"
+        description="Manage personnel, employment, user access and operational assignments."
       />
-
-      <header className="q-slide-up relative flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div className="space-y-1">
-          <div className="inline-flex items-center gap-2 rounded-full border border-[#082B60]/10 bg-white/80 px-3 py-1 text-xs font-medium text-[#082B60] shadow-sm backdrop-blur">
-            <Users className="size-3.5 text-[#FF7900]" />
-            People & payroll
-          </div>
-          <h1 className="font-heading text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-            Staff
-          </h1>
-          <p className="max-w-xl text-sm text-muted-foreground">
-            Manage team accounts, permissions, shifts, and attendance.
-          </p>
-        </div>
+      <header className="relative flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
 
         <div className="q-surface flex flex-wrap items-center gap-3 p-3 sm:gap-4 sm:p-4">
           <div className="min-w-0 flex-1">
@@ -304,26 +292,22 @@ export default function StaffPage() {
         </div>
       </header>
 
-      <div className="staff-metrics q-fade-in relative grid grid-cols-3 gap-3">
-        <Metric
-          label="Team"
-          value={String(employees.length)}
-          hint={`${activeCount} active`}
-          tone="navy"
-        />
-        <Metric
-          label="On duty"
-          value={String(onShiftNow)}
-          hint="Open attendance"
-          tone="orange"
-        />
-        <Metric
-          label="Payroll MTD"
-          value={payroll ? money(payroll.totalGrossPay) : "—"}
-          hint="Gross pay"
-          tone="soft"
-        />
-      </div>
+      <DesignMetrics
+        items={[
+          { label: "Employees", value: employees.length, icon: Users },
+          { label: "On duty", value: onShiftNow, icon: BadgeCheck },
+          {
+            label: "Waiters",
+            value: employees.filter((e) => e.role === "waiter").length,
+            icon: Users,
+          },
+          {
+            label: "Payroll MTD",
+            value: payroll ? money(payroll.totalGrossPay) : "—",
+            icon: Wallet,
+          },
+        ]}
+      />
 
       {failed && (
         <div

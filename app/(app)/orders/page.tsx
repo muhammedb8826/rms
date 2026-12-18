@@ -3,7 +3,14 @@
 import * as React from "react"
 import Link from "next/link"
 import { toast } from "sonner"
-import { ChevronRightIcon, ReceiptIcon } from "lucide-react"
+import {
+  CheckCircle2,
+  Clock,
+  Download,
+  Plus,
+  ReceiptText,
+  Wallet,
+} from "lucide-react"
 
 import { useApi } from "@/hooks/use-api"
 import { api } from "@/lib/api"
@@ -12,14 +19,11 @@ import { Button } from "@/components/ui/button"
 import type { Order, Payment } from "@/lib/api/types"
 import { money } from "@/lib/format"
 import {
-  EmptyState,
-  PageFrame,
-  PageHeader,
-  PageToolbar,
-} from "@/components/page"
-import { Badge } from "@/components/ui/badge"
-import { buttonVariants } from "@/components/ui/button"
-import { cn } from "@/lib/utils"
+  DesignHeading,
+  DesignMetrics,
+  DesignStatus,
+  exportCsv,
+} from "@/components/design-ui"
 
 export default function OrdersPage() {
   const { withAuth } = useApi()
@@ -31,6 +35,25 @@ export default function OrdersPage() {
       user.permissions?.includes("payments.refund"))
   const [review, show] = React.useState<{ id: string; payments: Payment[] }>()
   const [busy, wait] = React.useState(false)
+  const [orders, setOrders] = React.useState<Order[]>([])
+  const [loading, setLoading] = React.useState(true)
+  const [search, setSearch] = React.useState("")
+  const [orderStatus, setOrderStatus] = React.useState("all")
+  const [selected, setSelected] = React.useState<Order | null>(null)
+
+  const load = React.useCallback(() => {
+    withAuth((token) => api.orders.list(token))
+      .then(setOrders)
+      .catch((error) =>
+        toast.error(error instanceof Error ? error.message : "Failed to load")
+      )
+      .finally(() => setLoading(false))
+  }, [withAuth])
+
+  React.useEffect(() => {
+    load()
+  }, [load])
+
   async function reviewRefund(order: Order) {
     if (review?.id === order.id) {
       show(undefined)
@@ -49,10 +72,11 @@ export default function OrdersPage() {
       wait(false)
     }
   }
+
   async function refund(e: React.FormEvent<HTMLFormElement>, p: Payment) {
     e.preventDefault()
     const reason = String(
-      new FormData(e.currentTarget).get("reason") || "",
+      new FormData(e.currentTarget).get("reason") || ""
     ).trim()
     if (
       !reason ||
@@ -63,12 +87,12 @@ export default function OrdersPage() {
     wait(true)
     try {
       const result = await withAuth((t) =>
-        api.payments.refund(t, p.id, { reason, amount: Number(p.amount) }),
+        api.payments.refund(t, p.id, { reason, amount: Number(p.amount) })
       )
       setOrders((list) =>
         list.map((o) =>
-          o.id === result.order.id ? { ...o, ...result.order } : o,
-        ),
+          o.id === result.order.id ? { ...o, ...result.order } : o
+        )
       )
       show(undefined)
       toast.success("Refund recorded")
@@ -78,29 +102,7 @@ export default function OrdersPage() {
       wait(false)
     }
   }
-  const [orders, setOrders] = React.useState<Order[]>([])
-  const [loading, setLoading] = React.useState(true)
-  const [search, setSearch] = React.useState("")
 
-  React.useEffect(() => {
-    let cancelled = false
-    withAuth((token) => api.orders.list(token))
-      .then((data) => {
-        if (!cancelled) setOrders(data)
-      })
-      .catch((error) => {
-        if (!cancelled)
-          toast.error(error instanceof Error ? error.message : "Failed to load")
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [withAuth])
-
-  const [orderStatus, setOrderStatus] = React.useState("all")
   const filtered = orders.filter((o) => {
     if (orderStatus !== "all" && o.status !== orderStatus) return false
     const q = search.trim().toLowerCase()
@@ -108,29 +110,51 @@ export default function OrdersPage() {
     return (
       o.orderNumber.toLowerCase().includes(q) ||
       o.type.replace("_", " ").includes(q) ||
-      (o.table?.name?.toLowerCase().includes(q) ?? false)
+      (o.table?.name?.toLowerCase().includes(q) ?? false) ||
+      (o.server?.name?.toLowerCase().includes(q) ?? false)
     )
   })
 
+  const openOrders = orders.filter(
+    (o) => !["completed", "cancelled"].includes(o.status)
+  )
+  const paidOrders = orders.filter((o) => o.paymentStatus === "paid")
+  const orderValue = orders.reduce((sum, o) => sum + Number(o.total), 0)
+
   return (
-    <PageFrame>
-      <PageHeader
+    <div className="design-page">
+      <DesignHeading
         title="Orders"
-        description="Open and recent tickets from the floor."
+        description="Track every order from placement through payment and service."
         actions={
-          <Link
-            href="/pos"
-            className={cn(
-              buttonVariants(),
-              "bg-[#FF7900] text-white hover:bg-[#e56d00]",
-            )}
-          >
+          <Link className="overview-link design-primary" href="/pos">
+            <Plus size={16} />
             New order
           </Link>
         }
       />
-      <PageToolbar
-        filters={
+      <DesignMetrics
+        items={[
+          {
+            label: "Total orders",
+            value: orders.length,
+            icon: ReceiptText,
+          },
+          { label: "Open orders", value: openOrders.length, icon: Clock },
+          { label: "Paid orders", value: paidOrders.length, icon: CheckCircle2 },
+          { label: "Order value", value: money(orderValue), icon: Wallet },
+        ]}
+      />
+      <section className="design-panel">
+        <header className="design-toolbar">
+          <label className="design-search">
+            <input
+              type="search"
+              placeholder="Search order, table, waiter"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </label>
           <select
             aria-label="Order status"
             value={orderStatus}
@@ -139,125 +163,192 @@ export default function OrdersPage() {
             <option value="all">All statuses</option>
             {[...new Set(orders.map((o) => o.status))].map((value) => (
               <option key={value} value={value}>
-                {value[0].toUpperCase() + value.slice(1)}
+                {value}
               </option>
             ))}
           </select>
-        }
-        search={{
-          value: search,
-          onChange: setSearch,
-          placeholder: "Search order #, table…",
-        }}
-      />
+          <button
+            type="button"
+            className="overview-link"
+            onClick={() =>
+              exportCsv(
+                "orders",
+                ["Order", "Table", "Waiter", "Total", "Status"],
+                orders.map((o) => [
+                  o.orderNumber,
+                  o.table?.name || o.type,
+                  o.server?.name || "",
+                  Number(o.total),
+                  o.status,
+                ])
+              )
+            }
+          >
+            <Download size={16} />
+            Export
+          </button>
+        </header>
+        {loading ? (
+          <p className="design-empty">Loading orders…</p>
+        ) : (
+          <div className="register-scroll">
+            <table>
+              <thead>
+                <tr>
+                  {[
+                    "Order",
+                    "Table / channel",
+                    "Waiter",
+                    "Total",
+                    "Status",
+                    "Payment",
+                    "",
+                  ].map((c) => (
+                    <th key={c}>{c}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((order) => (
+                  <tr key={order.id}>
+                    <td data-label="Order">
+                      <b>{order.orderNumber}</b>
+                      <div className="text-xs text-muted-foreground">
+                        {new Date(order.createdAt).toLocaleString()}
+                      </div>
+                    </td>
+                    <td data-label="Table / channel">
+                      {order.table?.name || order.type.replace("_", " ")}
+                    </td>
+                    <td data-label="Waiter">{order.server?.name || "—"}</td>
+                    <td data-label="Total">
+                      <b>{money(order.total)}</b>
+                    </td>
+                    <td data-label="Status">
+                      <DesignStatus value={order.status.replace("_", " ")} />
+                    </td>
+                    <td data-label="Payment">
+                      <DesignStatus
+                        value={(order.paymentStatus || "unpaid").replace(
+                          "_",
+                          " "
+                        )}
+                      />
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="overview-link"
+                        onClick={() => setSelected(order)}
+                      >
+                        View
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {!filtered.length && (
+              <p className="design-empty">
+                {orders.length ? "No matching orders" : "No orders yet"}
+              </p>
+            )}
+          </div>
+        )}
+      </section>
 
-      {loading ? (
-        <p className="py-12 text-center text-sm text-muted-foreground">
-          Loading orders…
-        </p>
-      ) : filtered.length === 0 ? (
-        <EmptyState
-          icon={<ReceiptIcon className="size-5" />}
-          title={orders.length ? "No matching orders" : "No orders yet"}
-          description={
-            orders.length
-              ? "Try another order number or status."
-              : "Tickets you hold or send from POS show up here."
-          }
-          action={
-            <Link
-              href="/pos"
-              className={cn(buttonVariants({ variant: "outline" }))}
-            >
-              Open POS
-            </Link>
-          }
-        />
-      ) : (
-        <ul className="orders-list divide-y divide-border overflow-hidden rounded-xl border border-[#d7e3f2] bg-card">
-          {filtered.map((order) => (
-            <li key={order.id}>
-              <Link
-                href="/pos"
-                className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/40"
+      {selected ? (
+        <div className="ops-dialog" role="dialog" aria-modal="true">
+          <div className="design-panel ops-dialog-card" style={{ width: "min(36rem, 100%)" }}>
+            <header>
+              <h2>Order {selected.orderNumber}</h2>
+              <button
+                type="button"
+                className="overview-link"
+                onClick={() => setSelected(null)}
               >
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-[#FFF3E8] text-[#FF7900]">
-                  <ReceiptIcon className="size-4" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="font-semibold text-[#061B3B]">
-                      {order.orderNumber}
-                    </p>
-                    <Badge variant="outline" className="capitalize">
-                      {order.status}
-                    </Badge>
-                  </div>
-                  <p className="truncate text-xs text-muted-foreground capitalize">
-                    {order.type.replace("_", " ")}
-                    {order.table ? ` · ${order.table.name}` : ""}
-                    {" · "}
-                    {order.paymentStatus ?? "unpaid"}
-                  </p>
-                </div>
-                <p className="text-sm font-semibold tabular-nums text-[#061B3B]">
-                  {money(order.total)}
-                </p>
-                <ChevronRightIcon className="size-4 text-muted-foreground" />
-              </Link>
+                Close
+              </button>
+            </header>
+            <div className="p-5 space-y-3">
+              <div className="flex gap-2">
+                <DesignStatus value={selected.status.replace("_", " ")} />
+                <DesignStatus
+                  value={(selected.paymentStatus || "unpaid").replace("_", " ")}
+                />
+              </div>
+              <p className="text-sm text-muted-foreground">
+                {selected.server?.name || "Waiter"} ·{" "}
+                {selected.table?.name || selected.type.replace("_", " ")}
+              </p>
+              <div className="register-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Item</th>
+                      <th>Qty</th>
+                      <th>Total</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {selected.items.map((item) => (
+                      <tr key={item.id}>
+                        <td>{item.name}</td>
+                        <td>{item.quantity}</td>
+                        <td>{money(Number(item.unitPrice) * item.quantity)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="flex justify-between">
+                <b>Order total</b>
+                <h2>{money(selected.total)}</h2>
+              </div>
+              {!["completed", "cancelled"].includes(selected.status) && (
+                <Link className="overview-link design-primary" href="/cashier">
+                  Open cashier
+                </Link>
+              )}
               {canRefund &&
                 ["paid", "partially_paid"].includes(
-                  order.paymentStatus || "",
+                  selected.paymentStatus || ""
                 ) && (
-                  <section className="space-y-2 px-4 pb-3">
+                  <div className="space-y-2">
                     <Button
                       disabled={busy}
                       variant="outline"
-                      onClick={() => reviewRefund(order)}
+                      onClick={() => reviewRefund(selected)}
                     >
-                      {review?.id === order.id
+                      {review?.id === selected.id
                         ? "Close refund"
                         : "Review refund"}
                     </Button>
-                    {review?.id === order.id && (
-                      <>
-                        <p className="text-sm text-muted-foreground">
-                          This records the refund in RMS. Return funds through
-                          the original payment method separately.
-                        </p>
-                        {!review.payments.length && (
-                          <p>No refundable payments.</p>
-                        )}
-                        {review.payments.map((p) => (
-                          <form
-                            key={p.id}
-                            className="flex flex-col gap-2 sm:flex-row"
-                            onSubmit={(e) => refund(e, p)}
-                          >
-                            <input
-                              className="h-11 min-w-0 flex-1 rounded-lg border bg-background px-3"
-                              name="reason"
-                              placeholder="Reason for refund"
-                              required
-                              maxLength={180}
-                            />
-                            <Button
-                              disabled={busy}
-                              type="submit"
-                              variant="destructive"
-                            >
-                              Refund {money(p.amount)} ({p.method})
-                            </Button>
-                          </form>
-                        ))}
-                      </>
-                    )}
-                  </section>
+                    {review?.id === selected.id &&
+                      review.payments.map((p) => (
+                        <form
+                          key={p.id}
+                          className="flex flex-col gap-2 sm:flex-row"
+                          onSubmit={(e) => refund(e, p)}
+                        >
+                          <input
+                            className="h-11 min-w-0 flex-1 rounded-lg border bg-background px-3"
+                            name="reason"
+                            placeholder="Reason for refund"
+                            required
+                            maxLength={180}
+                          />
+                          <Button disabled={busy} type="submit">
+                            Refund {money(p.amount)} ({p.method})
+                          </Button>
+                        </form>
+                      ))}
+                  </div>
                 )}
-            </li>
-          ))}
-        </ul>
-      )}
-    </PageFrame>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
   )
 }

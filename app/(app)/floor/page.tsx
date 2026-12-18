@@ -4,31 +4,38 @@ import * as React from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
+import {
+  Armchair,
+  CalendarDays,
+  CheckCircle2,
+  Plus,
+  Users,
+} from "lucide-react"
 
 import { useAuth } from "@/components/auth-provider"
 import { useApi } from "@/hooks/use-api"
 import { api } from "@/lib/api"
-import type { RestaurantTable, TableStatus } from "@/lib/api/types"
-import { SquareMenuIcon } from "lucide-react"
+import type { Order, RestaurantTable, TableStatus } from "@/lib/api/types"
 import { hasRole, MANAGEMENT_ROLES } from "@/lib/permissions"
-import { PageFrame, PageHeader, PageToolbar } from "@/components/page"
+import { money } from "@/lib/format"
+import {
+  DesignHeading,
+  DesignMetrics,
+  DesignStatus,
+} from "@/components/design-ui"
 import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 
-const STATUS_COLOR: Record<TableStatus, string> = {
-  available: "bg-emerald-500/15 text-emerald-700 border-emerald-500/30",
-  occupied: "bg-amber-500/15 text-amber-800 border-amber-500/30",
-  reserved: "bg-sky-500/15 text-sky-800 border-sky-500/30",
-  dirty: "bg-rose-500/15 text-rose-800 border-rose-500/30",
+function tileTone(status: TableStatus) {
+  if (status === "available") return "ok"
+  if (status === "occupied") return "warn"
+  if (status === "dirty") return "bad"
+  return "info"
+}
+
+function sectionLabel(section: number) {
+  return "Section " + section
 }
 
 export default function FloorPage() {
@@ -37,16 +44,13 @@ export default function FloorPage() {
   const router = useRouter()
   const canEdit = hasRole(user, MANAGEMENT_ROLES)
   const [tables, setTables] = React.useState<RestaurantTable[]>([])
+  const [orders, setOrders] = React.useState<Order[]>([])
   const [loading, setLoading] = React.useState(true)
   const [selectedId, setSelectedId] = React.useState<string | null>(null)
   const [editMode, setEditMode] = React.useState(false)
   const [filter, setFilter] = React.useState("all")
   const [search, setSearch] = React.useState("")
-  const visibleTables = tables.filter(
-    (table) =>
-      (filter === "all" || table.status === filter) &&
-      table.name.toLowerCase().includes(search.trim().toLowerCase())
-  )
+  const [floor, setFloor] = React.useState("All")
   const [dragId, setDragId] = React.useState<string | null>(null)
   const [newTable, setNewTable] = React.useState({
     name: "",
@@ -56,9 +60,14 @@ export default function FloorPage() {
 
   const load = React.useCallback(
     (signal?: AbortSignal) =>
-      withAuth((token) => api.tables.floorPlan(token))
-        .then((data) => {
-          if (!signal?.aborted) setTables(data)
+      withAuth((token) =>
+        Promise.all([api.tables.floorPlan(token), api.orders.list(token)])
+      )
+        .then(([data, list]) => {
+          if (!signal?.aborted) {
+            setTables(data)
+            setOrders(list)
+          }
         })
         .catch((error) => {
           if (!signal?.aborted)
@@ -83,7 +92,24 @@ export default function FloorPage() {
     }
   }, [load])
 
+  const floors = [
+    "All",
+    ...new Set(tables.map((table) => sectionLabel(table.floorSection))),
+  ]
+  const visibleTables = tables.filter(
+    (table) =>
+      (floor === "All" || sectionLabel(table.floorSection) === floor) &&
+      (filter === "all" || table.status === filter) &&
+      table.name.toLowerCase().includes(search.trim().toLowerCase())
+  )
   const selected = tables.find((t) => t.id === selectedId) ?? null
+  const selectedOrders = selected
+    ? orders.filter(
+        (order) =>
+          order.tableId === selected.id &&
+          !["completed", "cancelled"].includes(order.status)
+      )
+    : []
 
   async function updateStatus(status: TableStatus) {
     if (!selected) return
@@ -163,9 +189,7 @@ export default function FloorPage() {
     if (!dragId) return
     const table = tables.find((t) => t.id === dragId)
     setDragId(null)
-    if (table) {
-      await persistPosition(table, table.floorX, table.floorY)
-    }
+    if (table) await persistPosition(table, table.floorX, table.floorY)
   }
 
   const maxX = Math.max(400, ...tables.map((t) => t.floorX + t.floorWidth + 40))
@@ -175,224 +199,257 @@ export default function FloorPage() {
   )
 
   return (
-    <PageFrame>
-      <PageHeader
-        eyebrow="Dining room"
-        eyebrowIcon={<SquareMenuIcon className="size-3.5 text-[#FF7900]" />}
-        title="Floor"
-        description="Seat guests, update table status, and jump into POS."
+    <div className="design-page">
+      <DesignHeading
+        title="Tables & floors"
+        description="View availability and open table-specific orders."
+        actions={
+          canEdit ? (
+            <button
+              type="button"
+              className="overview-link design-primary"
+              onClick={() => setEditMode((v) => !v)}
+            >
+              <Plus size={16} />
+              {editMode ? "Done editing" : "Edit layout"}
+            </button>
+          ) : null
+        }
       />
-      {!editMode && (
-        <PageToolbar
-          search={{
-            value: search,
-            onChange: setSearch,
-            placeholder: "Find a table",
-          }}
-          filters={
+      <DesignMetrics
+        items={[
+          { label: "Total tables", value: tables.length, icon: Armchair },
+          {
+            label: "Available",
+            value: tables.filter((t) => t.status === "available").length,
+            icon: CheckCircle2,
+          },
+          {
+            label: "Occupied",
+            value: tables.filter((t) => t.status === "occupied").length,
+            icon: Users,
+          },
+          {
+            label: "Reserved",
+            value: tables.filter((t) => t.status === "reserved").length,
+            icon: CalendarDays,
+          },
+        ]}
+      />
+
+      <div className="design-cols-2">
+        <section className="design-panel">
+          <header>
+            <h2>Floor plan</h2>
+          </header>
+          <div className="design-toolbar">
+            <label className="design-search">
+              <input
+                type="search"
+                placeholder="Find a table"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </label>
             <select
               aria-label="Table status"
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
             >
               <option value="all">All tables</option>
-              {Object.keys(STATUS_COLOR).map((s) => (
-                <option value={s} key={s}>
-                  {s[0].toUpperCase() + s.slice(1)}
+              {["available", "occupied", "reserved", "dirty"].map((s) => (
+                <option key={s} value={s}>
+                  {s}
                 </option>
               ))}
             </select>
-          }
-        />
-      )}
-      <div className="flex min-w-0 flex-1 flex-col gap-4 lg:flex-row">
-        <div
-          className={
-            "floor-map q-surface min-h-[420px] flex-1 overflow-auto bg-muted/30" +
-            (editMode ? "" : " table-cards")
-          }
-        >
+          </div>
+          <div className="design-pillrow">
+            {floors.map((zone) => (
+              <button
+                key={zone}
+                type="button"
+                className={"design-chip" + (floor === zone ? " active" : "")}
+                onClick={() => setFloor(zone)}
+              >
+                {zone}
+              </button>
+            ))}
+          </div>
           {loading ? (
-            <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-              Loading floor plan…
+            <p className="design-empty">Loading floor plan…</p>
+          ) : editMode ? (
+            <div className="overflow-auto p-4">
+              <div
+                className="relative"
+                style={{ width: maxX, height: maxY, minWidth: "100%" }}
+                onPointerMove={onPointerMove}
+                onPointerUp={onPointerUp}
+              >
+                {tables.map((table) => (
+                  <button
+                    key={table.id}
+                    type="button"
+                    onClick={() => setSelectedId(table.id)}
+                    onPointerDown={(e) => onPointerDown(table.id, e)}
+                    className={
+                      "absolute flex flex-col items-center justify-center rounded-lg border-2 text-sm font-medium table-tile " +
+                      tileTone(table.status) +
+                      (selectedId === table.id ? " selected" : "")
+                    }
+                    style={{
+                      left: table.floorX,
+                      top: table.floorY,
+                      width: table.floorWidth,
+                      height: table.floorHeight,
+                      minHeight: 0,
+                    }}
+                  >
+                    <span>{table.name}</span>
+                  </button>
+                ))}
+              </div>
             </div>
-          ) : tables.length === 0 ? (
-            <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
-              <p className="font-medium">No tables yet</p>
-              <p className="text-sm text-muted-foreground">
-                Use Add table to set up the floor.
-              </p>
-            </div>
-          ) : !editMode && !visibleTables.length ? (
-            <p className="p-4 text-center text-sm">
-              No tables match these filters.
-            </p>
           ) : (
-            <div
-              className="relative"
-              style={{ width: maxX, height: maxY, minWidth: "100%" }}
-              onPointerMove={onPointerMove}
-              onPointerUp={onPointerUp}
-            >
-              {(editMode ? tables : visibleTables).map((table) => (
+            <div className="floor-grid p-4">
+              {visibleTables.map((table) => (
                 <button
                   key={table.id}
                   type="button"
+                  className={
+                    "table-tile " +
+                    tileTone(table.status) +
+                    (selectedId === table.id ? " selected" : "")
+                  }
                   onClick={() => setSelectedId(table.id)}
-                  onPointerDown={(e) => onPointerDown(table.id, e)}
-                  className={`absolute flex flex-col items-center justify-center rounded-lg border-2 text-sm font-medium transition ${
-                    STATUS_COLOR[table.status]
-                  } ${selectedId === table.id ? "ring-2 ring-ring ring-offset-2" : ""} ${
-                    editMode ? "cursor-move" : ""
-                  }`}
-                  style={{
-                    left: table.floorX,
-                    top: table.floorY,
-                    width: table.floorWidth,
-                    height: table.floorHeight,
-                  }}
                 >
-                  <span>{table.name}</span>
-                  <span className="text-xs capitalize md:hidden">
-                    {table.status}
+                  <Armchair size={28} />
+                  <b>{table.name}</b>
+                  <span className="text-xs">
+                    {table.capacity} seats · {sectionLabel(table.floorSection)}
                   </span>
-                  <span className="text-xs opacity-70">
-                    {table.capacity} seats
-                  </span>
+                  <DesignStatus value={table.status} />
                 </button>
               ))}
+              {!visibleTables.length && (
+                <p className="design-empty">No tables match these filters.</p>
+              )}
             </div>
           )}
-        </div>
+        </section>
 
-        <aside className="q-surface w-full shrink-0 space-y-4 p-4 lg:w-80">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-medium">Table details</h2>
-            {canEdit ? (
-              <Button
-                size="sm"
-                variant={editMode ? "default" : "outline"}
-                onClick={() => setEditMode((v) => !v)}
-              >
-                {editMode ? "Done editing" : "Edit layout"}
-              </Button>
-            ) : null}
-          </div>
-
-          {selected ? (
-            <>
-              <div className="space-y-1">
-                <p className="text-lg font-semibold">{selected.name}</p>
-                <Badge variant="outline" className="capitalize">
-                  {selected.status}
-                </Badge>
-                <p className="text-sm text-muted-foreground">
-                  Capacity {selected.capacity} · Section {selected.floorSection}
-                </p>
-              </div>
-
-              <div className="space-y-2">
-                <p className="text-xs font-medium text-muted-foreground">
-                  Set status
-                </p>
-                <Select
+        <section className="design-panel">
+          <header>
+            <h2>Table details</h2>
+          </header>
+          <div className="p-5 space-y-4">
+            {selected ? (
+              <>
+                <div>
+                  <p className="text-lg font-semibold">{selected.name}</p>
+                  <DesignStatus value={selected.status} />
+                  <p className="mt-2 text-sm text-muted-foreground">
+                    Capacity {selected.capacity} ·{" "}
+                    {sectionLabel(selected.floorSection)}
+                  </p>
+                </div>
+                <div className="space-y-2">
+                  {selectedOrders.map((order) => (
+                    <button
+                      key={order.id}
+                      type="button"
+                      className="design-queue-item"
+                      onClick={() => router.push("/orders")}
+                    >
+                      <div className="flex justify-between">
+                        <b>{order.orderNumber}</b>
+                        <span>{money(order.total)}</span>
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        {order.server?.name || "Waiter"}
+                      </p>
+                    </button>
+                  ))}
+                </div>
+                <select
+                  className="w-full rounded-lg border bg-background px-3 py-2"
                   value={selected.status}
-                  onValueChange={(v: string | null) => {
-                    if (v) updateStatus(v as TableStatus)
-                  }}
-                  items={(
-                    ["available", "occupied", "reserved", "dirty"] as const
-                  ).map((s) => ({ value: s, label: s }))}
+                  onChange={(e) => updateStatus(e.target.value as TableStatus)}
                 >
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {(
-                      ["available", "occupied", "reserved", "dirty"] as const
-                    ).map((s) => (
-                      <SelectItem key={s} value={s}>
+                  {(["available", "occupied", "reserved", "dirty"] as const).map(
+                    (s) => (
+                      <option key={s} value={s}>
                         {s}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <Button
-                className="w-full"
-                onClick={() =>
-                  router.push(
-                    `/pos?tableId=${selected.id}&tableName=${encodeURIComponent(selected.name)}`
-                  )
-                }
-              >
-                Open POS for {selected.name}
-              </Button>
-            </>
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              Select a table on the floor plan.
-            </p>
-          )}
-
-          {canEdit ? (
-            <div className="space-y-3 border-t pt-4">
-              <h3 className="text-sm font-medium">Add table</h3>
-              <div className="space-y-2">
-                <Label>Name</Label>
-                <Input
-                  value={newTable.name}
-                  onChange={(e) =>
-                    setNewTable({ ...newTable, name: e.target.value })
+                      </option>
+                    )
+                  )}
+                </select>
+                <Button
+                  className="w-full design-primary"
+                  onClick={() =>
+                    router.push(
+                      `/pos?tableId=${selected.id}&tableName=${encodeURIComponent(selected.name)}`
+                    )
                   }
-                  placeholder="T6"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div className="space-y-2">
-                  <Label>Capacity</Label>
-                  <Input
-                    type="number"
-                    value={newTable.capacity}
-                    onChange={(e) =>
-                      setNewTable({ ...newTable, capacity: e.target.value })
-                    }
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label>Section</Label>
-                  <Input
-                    type="number"
-                    value={newTable.floorSection}
-                    onChange={(e) =>
-                      setNewTable({ ...newTable, floorSection: e.target.value })
-                    }
-                  />
-                </div>
-              </div>
-              <Button
-                className="w-full"
-                variant="outline"
-                onClick={createTable}
-              >
-                Create table
-              </Button>
-              {editMode ? (
-                <p className="text-xs text-muted-foreground">
-                  Drag tables to reposition, then release to save.
-                </p>
-              ) : null}
-            </div>
-          ) : null}
+                >
+                  Start order
+                </Button>
+              </>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Select a table on the floor plan.
+              </p>
+            )}
 
-          <div className="border-t pt-4 text-xs text-muted-foreground">
-            <Link href="/pos" className="underline-offset-2 hover:underline">
+            {canEdit ? (
+              <div className="space-y-3 border-t pt-4">
+                <h3 className="text-sm font-medium">Add table</h3>
+                <div className="space-y-2">
+                  <Label>Name</Label>
+                  <Input
+                    value={newTable.name}
+                    onChange={(e) =>
+                      setNewTable({ ...newTable, name: e.target.value })
+                    }
+                    placeholder="T6"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-2">
+                    <Label>Capacity</Label>
+                    <Input
+                      type="number"
+                      value={newTable.capacity}
+                      onChange={(e) =>
+                        setNewTable({ ...newTable, capacity: e.target.value })
+                      }
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Section</Label>
+                    <Input
+                      type="number"
+                      value={newTable.floorSection}
+                      onChange={(e) =>
+                        setNewTable({
+                          ...newTable,
+                          floorSection: e.target.value,
+                        })
+                      }
+                    />
+                  </div>
+                </div>
+                <Button className="w-full" variant="outline" onClick={createTable}>
+                  Create table
+                </Button>
+              </div>
+            ) : null}
+            <Link href="/pos" className="text-sm underline">
               Go to POS
             </Link>
           </div>
-        </aside>
+        </section>
       </div>
-    </PageFrame>
+    </div>
   )
 }

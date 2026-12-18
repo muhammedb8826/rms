@@ -2,7 +2,16 @@
 import * as React from "react"
 import { useParams } from "next/navigation"
 import Link from "next/link"
-import { Search, Plus, Download, RefreshCw } from "lucide-react"
+import {
+  Search,
+  Plus,
+  Download,
+  RefreshCw,
+  Building2,
+  CheckCircle2,
+  Clock,
+  Files,
+} from "lucide-react"
 import { toast } from "sonner"
 import { groups, records } from "@/lib/workspace.json"
 import { apiRequest, apiRequestWithMeta } from "@/lib/api/client"
@@ -11,6 +20,7 @@ import { money } from "@/lib/format"
 import type { Order } from "@/lib/api/types"
 import { useApi } from "@/hooks/use-api"
 import { useAuth } from "@/components/auth-provider"
+import { DesignMetrics } from "@/components/design-ui"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -351,6 +361,32 @@ function Register({ id }: { id: string }) {
           {id === "roles" && <Link href="/staff">Manage staff access</Link>}
         </div>
       </div>
+      <DesignMetrics
+        items={[
+          { label: "Total records", value: rows.length, icon: Files, hint: "All records" },
+          {
+            label: "Active / completed",
+            value: rows.filter((r) =>
+              Object.values(r.fields).some((x) =>
+                /Active|Approved|Completed|Paid|Received|Enabled/i.test(x)
+              )
+            ).length,
+            icon: CheckCircle2,
+            hint: "Current records",
+          },
+          {
+            label: "Pending",
+            value: rows.filter((r) =>
+              Object.values(r.fields).some((x) =>
+                /Pending|Draft|Submitted|Unpaid/i.test(x)
+              )
+            ).length,
+            icon: Clock,
+            hint: "Review queue",
+          },
+          { label: "Branch", value: "Restaurant", icon: Building2, hint: "Workspace filter" },
+        ]}
+      />
       <div className="design-panel">
         <header>
           <label className="design-search">

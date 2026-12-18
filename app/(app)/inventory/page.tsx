@@ -8,6 +8,7 @@ import { useApi } from "@/hooks/use-api"
 import { api } from "@/lib/api"
 import type { Ingredient, PurchaseOrder } from "@/lib/api/types"
 import { money, num } from "@/lib/format"
+import { DesignHeading, DesignMetrics } from "@/components/design-ui"
 import {
   EmptyState,
   Field,
@@ -183,12 +184,10 @@ export default function InventoryPage() {
   }
 
   return (
-    <PageFrame>
-      <PageHeader
-        eyebrow="Back of house"
-        eyebrowIcon={<PackageIcon className="size-3.5 text-[#FF7900]" />}
-        title="Inventory"
-        description="Track ingredients, reorder thresholds, and purchase orders."
+    <div className="design-page">
+      <DesignHeading
+        title="Stock levels"
+        description="Current inventory, reorder points and stock availability."
         actions={
           <>
             <Button
@@ -199,39 +198,31 @@ export default function InventoryPage() {
               Draft PO from low stock
             </Button>
             <Button
-              className="q-press gap-2 bg-[#FF7900] text-white hover:bg-[#e56d00]"
+              className="design-primary gap-2"
               onClick={() => setCreateOpen(true)}
             >
               <PlusIcon className="size-4" />
-              Add ingredient
+              Adjust stock
             </Button>
           </>
         }
       />
-
-      <div className="q-fade-in grid gap-3 sm:grid-cols-3">
-        <Metric
-          label="Ingredients"
-          value={String(ingredients.length)}
-          hint="In pantry"
-          tone="navy"
-        />
-        <Metric
-          label="Low stock"
-          value={String(lowStock.length)}
-          hint="Need reorder"
-          tone="orange"
-        />
-        <Metric
-          label="Open POs"
-          value={String(
-            pos.filter((p) => p.status === "draft" || p.status === "sent")
-              .length
-          )}
-          hint="Draft or sent"
-          tone="soft"
-        />
-      </div>
+      <DesignMetrics
+        items={[
+          { label: "Stock items", value: ingredients.length, icon: PackageIcon },
+          {
+            label: "Low stock",
+            value: lowStock.length,
+            icon: AlertTriangleIcon,
+          },
+          {
+            label: "Open POs",
+            value: pos.filter((p) => p.status === "draft" || p.status === "sent")
+              .length,
+            icon: PackageIcon,
+          },
+        ]}
+      />
 
       <ListShell
         title="Low stock alerts"
@@ -559,6 +550,6 @@ export default function InventoryPage() {
           </form>
         </DialogContent>
       </Dialog>
-    </PageFrame>
+    </div>
   )
 }

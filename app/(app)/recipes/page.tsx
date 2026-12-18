@@ -13,6 +13,7 @@ import type {
   RecipeCosting,
 } from "@/lib/api/types"
 import { money, num, percent } from "@/lib/format"
+import { DesignHeading } from "@/components/design-ui"
 import { MenuItemImage } from "@/components/menu-item-image"
 import {
   EmptyState,
@@ -183,19 +184,17 @@ export default function RecipesPage() {
   }
 
   return (
-    <PageFrame>
-      <PageHeader
-        eyebrow="Kitchen recipes"
-        eyebrowIcon={<BookOpenIcon className="size-3.5 text-[#FF7900]" />}
+    <div className="design-page">
+      <DesignHeading
         title="Recipes"
-        description="Link menu items to ingredients and check food cost vs sell price."
+        description="Define ingredients and quantities consumed by a menu item."
         actions={
           <Button
-            className="q-press gap-2 bg-[#FF7900] text-white hover:bg-[#e56d00]"
+            className="design-primary gap-2"
             onClick={() => setCreateOpen(true)}
           >
             <PlusIcon className="size-4" />
-            New recipe
+            Add recipe
           </Button>
         }
       />
@@ -514,6 +513,6 @@ export default function RecipesPage() {
           </form>
         </DialogContent>
       </Dialog>
-    </PageFrame>
+    </div>
   )
 }
