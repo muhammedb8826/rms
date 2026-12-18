@@ -9,6 +9,7 @@ import { api } from "@/lib/api"
 import { getApiBaseUrl } from "@/lib/api/client"
 import type { KdsTicket, OrderItemStatus, PrepStation } from "@/lib/api/types"
 import { ChefHatIcon } from "lucide-react"
+import { RestaurantContext } from "@/components/app-shell"
 import { formatElapsed } from "@/lib/format"
 import {
   EmptyState,
@@ -46,6 +47,13 @@ export default function KdsPage() {
   const { withAuth, token } = useApi()
   const [tickets, setTickets] = React.useState<KdsTicket[]>([])
   const [station, setStation] = React.useState<PrepStation | "all">("all")
+  const kitchen=React.useContext(RestaurantContext)?.preferences?.["kitchen-config"]
+  React.useEffect(()=>{
+    const sync=()=>{const key=String(kitchen?.["Default station"]??"All").toLowerCase();setStation(location.hash==="#bar"?"bar":location.hash==="#all"?"all":STATIONS.find(s=>s===key)??"all")}
+    sync()
+    window.addEventListener("hashchange",sync)
+    return ()=>window.removeEventListener("hashchange",sync)
+  },[kitchen])
   const [connected, setConnected] = React.useState(false)
 
   const load = React.useCallback(async () => {
@@ -73,20 +81,7 @@ export default function KdsPage() {
     socket.on("connected", () => setConnected(true))
     socket.on("connect", () => setConnected(true))
     socket.on("disconnect", () => setConnected(false))
-    socket.on("tickets", (payload: KdsTicket[]) => {
-      if (station === "all") {
-        setTickets(payload)
-      } else {
-        setTickets(
-          payload
-            .map((ticket) => ({
-              ...ticket,
-              items: ticket.items.filter((i) => i.prepStation === station),
-            }))
-            .filter((ticket) => ticket.items.length > 0)
-        )
-      }
-    })
+    socket.on("tickets-changed", load)
 
     const poll = setInterval(load, 10000)
 
@@ -180,18 +175,18 @@ export default function KdsPage() {
                     {ticket.table ? ` · ${ticket.table.name}` : ""}
                   </p>
                 </div>
-                <Badge
+                {kitchen?.["Show preparation timer"]!==false && <Badge
                   variant="outline"
                   className={
-                    ticket.elapsedSeconds > 600
+                    ticket.elapsedSeconds > Number(kitchen?.["Overdue after (minutes)"]??18)*60
                       ? "border-rose-500/40 bg-rose-50 text-rose-700"
-                      : ticket.elapsedSeconds > 300
+                      : ticket.elapsedSeconds > Number(kitchen?.["Warning after (minutes)"]??10)*60
                         ? "border-[#FF7900]/40 bg-[#FFF3E8] text-[#082B60]"
                         : "border-[#082B60]/20 bg-[#EFF5FC] text-[#082B60]"
                   }
                 >
                   {formatElapsed(ticket.elapsedSeconds)}
-                </Badge>
+                </Badge>}
               </div>
 
               <ul className="space-y-2">

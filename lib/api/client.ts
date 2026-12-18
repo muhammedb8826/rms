@@ -1,8 +1,24 @@
+import { clearAuth } from "@/lib/api/auth-storage"
 import { ApiError } from "@/lib/api/types"
 
 const API_BASE =
   process.env.NEXT_PUBLIC_BASE_URL?.replace(/\/$/, "") ||
   "http://localhost:3001"
+
+function handleAccess(response: Response, path: string) {
+  if (typeof window !== "undefined") {
+    if (response.status === 402 && location.pathname !== "/subscription")
+      location.replace("/subscription")
+    if (
+      response.status === 401 &&
+      !path.startsWith("/auth/pos/") &&
+      location.pathname !== "/login"
+    ) {
+      clearAuth()
+      location.replace("/login")
+    }
+  }
+}
 
 type RequestOptions = {
   method?: string
@@ -31,7 +47,7 @@ function buildUrl(path: string, query?: RequestOptions["query"]) {
   const url = new URL(
     path.startsWith("http")
       ? path
-      : `${API_BASE}${path.startsWith("/") ? path : `/${path}`}`
+      : `${API_BASE}${path.startsWith("/") ? path : `/${path}`}`,
   )
   if (query) {
     for (const [key, value] of Object.entries(query)) {
@@ -58,7 +74,7 @@ function unwrapPayload<T>(payload: unknown): T {
 
 export async function apiRequest<T>(
   path: string,
-  options: RequestOptions = {}
+  options: RequestOptions = {},
 ): Promise<T> {
   const { method = "GET", body, token, query } = options
   const headers: HeadersInit = {
@@ -81,6 +97,7 @@ export async function apiRequest<T>(
   const text = await response.text()
   const payload = text ? (JSON.parse(text) as unknown) : null
 
+  handleAccess(response, path)
   if (!response.ok) {
     const err = payload as {
       statusCode?: number
@@ -98,7 +115,7 @@ export async function apiRequest<T>(
 
 export async function apiRequestWithMeta<T>(
   path: string,
-  options: RequestOptions = {}
+  options: RequestOptions = {},
 ): Promise<{
   data: T
   meta?: ApiEnvelope<T>["meta"]
@@ -121,6 +138,7 @@ export async function apiRequestWithMeta<T>(
   const text = await response.text()
   const payload = text ? (JSON.parse(text) as unknown) : null
 
+  handleAccess(response, path)
   if (!response.ok) {
     const err = payload as {
       statusCode?: number
@@ -166,7 +184,7 @@ export async function apiUpload<T>(
   path: string,
   file: File,
   token?: string | null,
-  fieldName = "file"
+  fieldName = "file",
 ): Promise<T> {
   const headers: HeadersInit = {}
   if (token) {
@@ -185,6 +203,7 @@ export async function apiUpload<T>(
   const text = await response.text()
   const payload = text ? (JSON.parse(text) as unknown) : null
 
+  handleAccess(response, path)
   if (!response.ok) {
     const err = payload as {
       statusCode?: number

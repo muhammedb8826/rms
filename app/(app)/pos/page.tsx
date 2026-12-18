@@ -47,6 +47,8 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet"
 import { Textarea } from "@/components/ui/textarea"
+
+import { clearAuth } from "@/lib/api/auth-storage"
 import { WaiterSwitch } from "@/components/waiter-switch"
 import { useApi } from "@/hooks/use-api"
 import { api } from "@/lib/api"
@@ -104,7 +106,7 @@ export default function PosPage() {
 
 function PosPageInner() {
   const searchParams = useSearchParams()
-  const { user } = useAuth()
+  const { user, logout } = useAuth()
   const { token, withAuth } = useApi()
 
   const [categories, setCategories] = React.useState<MenuCategory[]>([])
@@ -257,12 +259,15 @@ function PosPageInner() {
         setCashSession(session)
         setOrderFlowMode(settings.orderFlowMode ?? "standard")
         setPrintSettings(settings)
-        setPaymentMethods(methods)
-        const selectable = methods.filter(
+        const policies=settings.preferences?.payments
+        const switches:Record<string,string>={cash:"Cash payments",card:"Card terminal",chapa:"Chapa hosted payments",telebirr:"Telebirr",mpesa:"M-PESA"}
+        const enabled=methods.filter(m=>policies?.[switches[m.code]]!==false)
+        setPaymentMethods(enabled)
+        const selectable = enabled.filter(
           (m) => !m.affectsCashDrawer || canUseCash(user)
         )
         const preferred =
-          selectable.find((m) => m.code === "cash") ?? selectable[0]
+          selectable.find((m) => m.code.toLowerCase() === String(policies?.["Default payment method"]??"cash").toLowerCase()) ?? selectable[0]
         if (preferred) setPayMethod(preferred.code)
       } catch (error) {
         toast.error(error instanceof Error ? error.message : "Failed to load")
@@ -283,6 +288,41 @@ function PosPageInner() {
     return () => window.clearInterval(id)
   }, [canRunReception, refreshReceptionQueue])
 
+  const workflow=printSettings?.preferences?.workflow
+  const branch=printSettings?.preferences?.branch
+  const channels=React.useMemo(()=>ORDER_TYPES.filter(t=>branch?.["Enable "+t.label.toLowerCase()]!==false),[branch])
+  const shared=printSettings?.preferences?.["staff-config"]?.["Enable fast employee switching"]!==false
+  const waiterTools=React.useRef<HTMLDetailsElement>(null)
+  React.useEffect(()=>{
+    if(!printSettings || order || cart.length || tableId || (storageKey && loadedKey!==storageKey))return
+    const preferred=channels.find(t=>t.label===workflow?.["Default order channel"])??channels[0]
+    if(preferred)setOrderType(preferred.value)
+  },[printSettings,channels,workflow,order,cart.length,tableId,storageKey,loadedKey])
+  React.useEffect(()=>{
+    function openTools(){
+      if(location.hash==="#switch"&&waiterTools.current){
+        waiterTools.current.open=true
+        waiterTools.current.scrollIntoView({block:"nearest"})
+      }
+    }
+    openTools()
+    window.addEventListener("hashchange",openTools)
+    return ()=>window.removeEventListener("hashchange",openTools)
+  },[loadedKey])
+  React.useEffect(()=>{
+    if(!shared||user?.role!=="waiter"||busy||!sessionStorage.getItem("pos.waiters"))return
+    const seconds=Number(workflow?.["Shared terminal timeout (seconds)"]??printSettings?.preferences?.["staff-config"]?.["POS operator timeout (seconds)"])
+    if(!Number.isFinite(seconds)||seconds<10)return
+    let timer:number
+    function reset(){
+      window.clearTimeout(timer)
+      timer=window.setTimeout(()=>{clearAuth();window.location.replace("/login")},seconds*1000)
+    }
+    const events=["pointerdown","keydown","input","wheel","touchmove"]
+    events.forEach(type=>window.addEventListener(type,reset))
+    reset()
+    return ()=>{window.clearTimeout(timer);events.forEach(type=>window.removeEventListener(type,reset))}
+  },[shared,workflow,printSettings,user,busy])
   const selectedPayMethod = React.useMemo(
     () => paymentMethods.find((m) => m.code === payMethod) ?? null,
     [paymentMethods, payMethod]
@@ -489,6 +529,7 @@ function PosPageInner() {
       )
       setOrder(updated)
       toast.success("Sent to kitchen")
+      if(shared && user?.role==="waiter" && workflow?.["Lock terminal after order confirmation"]){clearAuth();window.location.replace("/login")}
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Send failed")
     } finally {
@@ -852,8 +893,13 @@ function PosPageInner() {
   return (
     <div className="pos-workspace">
       <section className="pos-catalog">
-        {user?.role === "waiter" && token && <details className="pos-tools"><summary>Waiter & tickets ({parked.length})</summary>
-          <WaiterSwitch token={token} name={user.name} disabled={busy} />
+        <div className="pos-intro">
+          <div><h1>Point of sale</h1><p>Operator &middot; {user?.name}</p></div>
+          {shared&&user?.role==="waiter"&&<button disabled={busy} onClick={()=>{logout();window.location.replace("/login")}}>Switch waiter</button>}
+          <Button variant="outline" disabled={busy} onClick={()=>{if(!cart.length||confirm("Clear this draft and start another order?"))newTicket()}}>+ New order</Button>
+        </div>
+        {user?.role === "waiter" && token && <details id="switch" ref={waiterTools} className="pos-tools"><summary>Waiter & tickets ({parked.length})</summary>
+          {shared&&<WaiterSwitch token={token} name={user.name} disabled={busy} />}
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" disabled={busy || !(order || cart.length || notes)}
               onClick={() => changeTicket()}>Park ticket</Button>
@@ -1011,7 +1057,7 @@ function PosPageInner() {
         </div>
 
         <div className="pos-types grid grid-cols-3 gap-2">
-          {ORDER_TYPES.map(({ value, label, icon: Icon }) => {
+          {channels.map(({ value, label, icon: Icon }) => {
             const active = orderType === value
             return (
               <button

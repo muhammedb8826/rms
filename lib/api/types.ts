@@ -120,7 +120,6 @@ export type EmploymentType = "full_time" | "part_time" | "contract" | "temporary
 export interface CreateStaffPayload {
   name: string
   email: string
-  password: string
   role?: Role
   phone?: string
   avatarUrl?: string
@@ -251,6 +250,7 @@ export interface Order {
 }
 
 export interface RestaurantSettings {
+  preferences?: Record<string,Record<string,string | boolean>>
   id: string
   restaurantName: string
   currency: string

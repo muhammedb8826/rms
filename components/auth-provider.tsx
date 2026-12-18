@@ -3,12 +3,10 @@
 import * as React from "react"
 import { useRouter } from "next/navigation"
 
-import { api } from "@/lib/api"
 import {
   clearAuth,
   getStoredToken,
   getStoredUser,
-  persistAuth,
 } from "@/lib/api/auth-storage"
 import type { AuthUser } from "@/lib/api/types"
 
@@ -16,7 +14,6 @@ type AuthContextValue = {
   user: AuthUser | null
   token: string | null
   ready: boolean
-  login: (email: string, password: string) => Promise<void>
   logout: () => void
 }
 
@@ -33,13 +30,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setReady(true)
   }, [])
 
-  const login = React.useCallback(async (email: string, password: string) => {
-    const res = await api.login({ email, password })
-    persistAuth(res.accessToken, res.user)
-    setToken(res.accessToken)
-    setUser(res.user)
-  }, [])
-
   const logout = React.useCallback(() => {
     clearAuth()
     setToken(null)
@@ -47,8 +37,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   const value = React.useMemo(
-    () => ({ user, token, ready, login, logout }),
-    [user, token, ready, login, logout]
+    () => ({ user, token, ready, logout }),
+    [user, token, ready, logout],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

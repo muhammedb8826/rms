@@ -1,330 +1,412 @@
 "use client"
-
 import * as React from "react"
 import Link from "next/link"
-import { usePathname, useRouter } from "next/navigation"
+import { usePathname } from "next/navigation"
 import {
-  BookOpenIcon,
-  CalendarDaysIcon,
-  ChefHatIcon,
-  ClipboardListIcon,
-  LayoutDashboardIcon,
-  PackageIcon,
-  SettingsIcon,
-  SquareMenuIcon,
-  UsersIcon,
-  UtensilsCrossedIcon,
-  ContactIcon,
-  NotebookPenIcon,
+  Bell,
+  BookOpen,
+  ChevronRight,
+  Contact,
+  LayoutDashboard,
+  Package,
+  Search,
+  Settings,
+  Users,
+  Utensils,
+  Wallet,
+  LogOut,
+  Menu,
 } from "lucide-react"
-
 import { useRequireAuth } from "@/components/auth-provider"
 import { MobileBottomNav } from "@/components/mobile-bottom-nav"
-import { MobileOpsHeader } from "@/components/mobile-ops-header"
-import { NavUser } from "@/components/nav-user"
 import { ThemeToggle } from "@/components/theme-toggle"
-import {
-  Sidebar,
-  SidebarContent,
-  SidebarFooter,
-  SidebarGroup,
-  SidebarGroupContent,
-  SidebarGroupLabel,
-  SidebarHeader,
-  SidebarInset,
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
-  SidebarProvider,
-  SidebarTrigger,
-} from "@/components/ui/sidebar"
-import { Separator } from "@/components/ui/separator"
-import { Badge } from "@/components/ui/badge"
+import { SidebarProvider, useSidebar } from "@/components/ui/sidebar"
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { api } from "@/lib/api"
+import type { AuthUser, RestaurantSettings } from "@/lib/api/types"
 import {
   canViewDashboard,
   CRM_ROLES,
   hasRole,
-  INVENTORY_ROLES,
   KDS_ROLES,
   MANAGEMENT_ROLES,
   POS_ROLES,
   RECIPE_ROLES,
-  STAFF_ROLES,
 } from "@/lib/permissions"
-import type { AuthUser } from "@/lib/api/types"
-import { cn } from "@/lib/utils"
+import { groups } from "@/lib/workspace.json"
 
-type NavItem = {
-  title: string
-  url: string
-  icon: React.ReactNode
-  visible: (user: AuthUser) => boolean
-  group: "ops" | "supply" | "people" | "admin"
+const targets: Record<string, string> = {
+  reports: "/dashboard/analytics",
+  dashboard: "/dashboard",
+  pos: "/pos",
+  waiters: "/terminal",
+  tables: "/floor",
+  orders: "/orders",
+  reservations: "/reservations",
+  kitchen: "/kds",
+  bar: "/kds#bar",
+  expedite: "/kds#all",
+  cashier: "/pos#cashier",
+  advances: "/settings/tools#flow",
+  "menu-items": "/menu",
+  recipes: "/recipes",
+  stock: "/inventory",
+  ingredients: "/inventory#ingredients",
+  "purchase-orders": "/inventory#purchases",
+  staff: "/staff",
+  shifts: "/staff#schedule",
+  attendance: "/staff#payroll",
+  compensation: "/staff#payroll",
+  customers: "/customers",
+  settings: "/settings",
 }
-
-const NAV_ITEMS: NavItem[] = [
-  {
-    title: "POS",
-    url: "/pos",
-    icon: <UtensilsCrossedIcon />,
-    visible: (u) => hasRole(u, POS_ROLES),
-    group: "ops",
-  },
-  {
-    title: "Orders",
-    url: "/orders",
-    icon: <ClipboardListIcon />,
-    visible: (u) => hasRole(u, POS_ROLES),
-    group: "ops",
-  },
-  {
-    title: "Tables",
-    url: "/floor",
-    icon: <SquareMenuIcon />,
-    visible: (u) => hasRole(u, POS_ROLES),
-    group: "ops",
-  },
-  {
-    title: "Kitchen",
-    url: "/kds",
-    icon: <ChefHatIcon />,
-    visible: (u) => hasRole(u, KDS_ROLES),
-    group: "ops",
-  },
-  {
-    title: "Dashboard",
-    url: "/dashboard",
-    icon: <LayoutDashboardIcon />,
-    visible: (u) => canViewDashboard(u) || hasRole(u, MANAGEMENT_ROLES),
-    group: "ops",
-  },
-  {
-    title: "Menu",
-    url: "/menu",
-    icon: <NotebookPenIcon />,
-    visible: (u) => hasRole(u, MANAGEMENT_ROLES),
-    group: "supply",
-  },
-  {
-    title: "Inventory",
-    url: "/inventory",
-    icon: <PackageIcon />,
-    visible: (u) => hasRole(u, INVENTORY_ROLES),
-    group: "supply",
-  },
-  {
-    title: "Recipes",
-    url: "/recipes",
-    icon: <BookOpenIcon />,
-    visible: (u) => hasRole(u, RECIPE_ROLES),
-    group: "supply",
-  },
-  {
-    title: "Customers",
-    url: "/customers",
-    icon: <ContactIcon />,
-    visible: (u) => hasRole(u, CRM_ROLES),
-    group: "people",
-  },
-  {
-    title: "Reservations",
-    url: "/reservations",
-    icon: <CalendarDaysIcon />,
-    visible: (u) => hasRole(u, CRM_ROLES),
-    group: "people",
-  },
-  {
-    title: "Staff",
-    url: "/staff",
-    icon: <UsersIcon />,
-    visible: (u) => hasRole(u, STAFF_ROLES),
-    group: "people",
-  },
-  {
-    title: "Settings",
-    url: "/settings",
-    icon: <SettingsIcon />,
-    visible: (u) => hasRole(u, MANAGEMENT_ROLES),
-    group: "admin",
-  },
+const icons = [
+  LayoutDashboard,
+  Utensils,
+  BookOpen,
+  Package,
+  Wallet,
+  Users,
+  Contact,
+  Settings,
 ]
-
-const GROUP_LABELS: Record<NavItem["group"], string> = {
-  ops: "Operations",
-  supply: "Catalog & stock",
-  people: "People",
-  admin: "Administration",
-}
-
-const TITLES: Record<string, string> = {
-  "/dashboard": "Dashboard",
-  "/floor": "Floor plan",
-  "/pos": "Point of sale",
-  "/orders": "Orders",
-  "/kds": "Kitchen display",
-  "/menu": "Menu",
-  "/inventory": "Inventory",
-  "/recipes": "Recipes",
-  "/customers": "Customers",
-  "/reservations": "Reservations",
-  "/staff": "Staff",
-  "/staff/new": "Add employee",
-  "/settings": "Settings",
-}
-
-export function AppShell({ children }: { children: React.ReactNode }) {
-  const { user, ready, logout } = useRequireAuth()
-  const pathname = usePathname()
-  const router = useRouter()
-
-  const items = React.useMemo(() => {
-    if (!user) return []
-    return NAV_ITEMS.filter((item) => item.visible(user))
-  }, [user])
-
-  const groups = React.useMemo(() => {
-    const order: NavItem["group"][] = ["ops", "supply", "people", "admin"]
-    return order
-      .map((group) => ({
-        group,
-        label: GROUP_LABELS[group],
-        items: items.filter((i) => i.group === group),
-      }))
-      .filter((g) => g.items.length > 0)
-  }, [items])
-
-  const useOpsMobileChrome =
-    pathname === "/pos" ||
-    pathname.startsWith("/pos/") ||
-    pathname === "/orders" ||
-    pathname.startsWith("/orders/") ||
-    pathname === "/floor" ||
-    pathname.startsWith("/floor/")
-
-  if (!ready || !user) {
-    return (
-      <div className="flex min-h-full flex-1 items-center justify-center bg-workspace text-sm text-muted-foreground">
-        <div className="flex items-center gap-3 rounded-full border bg-card px-4 py-2 shadow-sm">
-          <span className="size-2 animate-pulse rounded-full bg-[#FF7900]" />
-          Loading Qenenia RMS…
-        </div>
-      </div>
-    )
-  }
-
+function allowed(user: AuthUser, id: string) {
+  if (hasRole(user, MANAGEMENT_ROLES)) return true
+  if (id === "dashboard") return canViewDashboard(user)
+  if (["kitchen", "bar", "expedite"].includes(id))
+    return hasRole(user, KDS_ROLES)
+  if (id === "recipes") return hasRole(user, RECIPE_ROLES)
+  if (["customers", "reservations"].includes(id))
+    return hasRole(user, CRM_ROLES)
+  if (id === "waiters") return user.role === "waiter"
   return (
-    <SidebarProvider className="rms-shell"
+    ["pos", "orders", "tables", "cashier"].includes(id) &&
+    hasRole(user, POS_ROLES)
+  )
+}
+
+export const RestaurantContext = React.createContext<RestaurantSettings | null>(
+  null
+)
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const { user, token, ready, logout } = useRequireAuth()
+  const [config, setConfig] = React.useState<RestaurantSettings | null>(null)
+  React.useEffect(() => {
+    if (!token) return
+    let current = true
+    const refresh = () =>
+      api.settings
+        .get(token)
+        .then((row) => {
+          if (current) setConfig(row)
+        })
+        .catch(() => {})
+    void refresh()
+    window.addEventListener("restaurant-settings", refresh)
+    window.addEventListener("focus", refresh)
+    return () => {
+      current = false
+      window.removeEventListener("restaurant-settings", refresh)
+      window.removeEventListener("focus", refresh)
+    }
+  }, [token])
+  if (!ready || !user) return <p className="p-6">Loading Qenenia RMS...</p>
+  return (
+    <RestaurantContext.Provider value={config}>
+      <SidebarProvider className="rms-shell">
+        <Workspace user={user} logout={logout}>
+          {children}
+        </Workspace>
+      </SidebarProvider>
+    </RestaurantContext.Provider>
+  )
+}
+
+function Workspace({
+  user,
+  logout,
+  children,
+}: {
+  user: AuthUser
+  logout: () => void
+  children: React.ReactNode
+}) {
+  const config = React.useContext(RestaurantContext)
+  const path = usePathname()
+  const { openMobile, setOpenMobile } = useSidebar()
+  const [account, setAccount] = React.useState(false)
+  const [search, setSearch] = React.useState(false)
+  const [term, setTerm] = React.useState("")
+  const [hash, setHash] = React.useState("")
+  const [compact, setCompact] = React.useState(false)
+  const [expanded, setExpanded] = React.useState<Record<string, boolean>>({})
+  const branding = config?.preferences?.branding
+  const brand = String(branding?.["Brand name"] || "Qenenia RMS")
+  const color = (v: unknown, d: string) =>
+    typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v : d
+  const nav = groups
+    .map(({ label, items }, index) => ({
+      label,
+      Icon: icons[index],
+      items: items
+        .filter(([id]) => allowed(user, id))
+        .map(([id, title]) => ({
+          id,
+          title,
+          url: targets[id] ?? "/workspace/" + id,
+        })),
+    }))
+    .filter((g) => g.items.length)
+  const pages = nav.flatMap((g) =>
+    g.items.map((i) => ({ ...i, group: g.label }))
+  )
+  const active =
+    pages.find((i) => i.url === path + hash) ??
+    pages.find((i) => i.url === path) ??
+    pages.find((i) => path.startsWith(i.url + "/"))
+
+  React.useEffect(() => {
+    const sync = () => setHash(location.hash)
+    const keys = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpenMobile(false)
+        setCompact(false)
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key === "k") {
+        e.preventDefault()
+        setSearch(true)
+      }
+    }
+    window.addEventListener("hashchange", sync)
+    window.addEventListener("keydown", keys)
+    const frame = requestAnimationFrame(sync)
+    return () => {
+      cancelAnimationFrame(frame)
+      window.removeEventListener("hashchange", sync)
+      window.removeEventListener("keydown", keys)
+    }
+  }, [path, setOpenMobile])
+  const close = () => {
+    setOpenMobile(false)
+    setCompact(false)
+    setSearch(false)
+    setTerm("")
+  }
+  const manager = hasRole(user, MANAGEMENT_ROLES)
+  const onMobile = () => window.matchMedia("(max-width:1020px)").matches
+  return (
+    <div
+      className={
+        "design-shell" +
+        (openMobile ? " drawer-open" : "") +
+        (compact ? " compact" : "")
+      }
       style={
         {
-          "--sidebar-width": "clamp(13rem, 15vw, 16rem)",
-          "--header-height": "3.5rem",
+          "--design-nav": color(branding?.["Primary color"], "#14263e"),
+          "--design-accent": color(branding?.["Accent color"], "#f38b34"),
         } as React.CSSProperties
       }
     >
-      <Sidebar collapsible="offcanvas" variant="sidebar">
-        <SidebarHeader className="border-b border-sidebar-border/80">
-          <SidebarMenu>
-            <SidebarMenuItem>
-              <SidebarMenuButton
-                className="h-12 data-[slot=sidebar-menu-button]:p-2!"
-                render={<Link href="/dashboard" />}
-              >
-                <span aria-hidden className="q-mark">
-                </span>
-                <span className="flex flex-col items-start leading-tight">
-                  <span className="font-heading text-sm font-semibold tracking-tight">
-                    Qenenia RMS
-                  </span>
-                  
-                </span>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          </SidebarMenu>
-        </SidebarHeader>
-        <SidebarContent className="gap-1 px-1 py-2">
-          {groups.map((group) => (
-            <SidebarGroup key={group.group} className="py-1">
-              <SidebarGroupLabel className="px-3 text-[10px] uppercase tracking-[0.16em] text-sidebar-foreground/50">
-                {group.label}
-              </SidebarGroupLabel>
-              <SidebarGroupContent>
-                <SidebarMenu>
-                  {group.items.map((item) => {
-                    const active =
-                      pathname === item.url ||
-                      pathname.startsWith(`${item.url}/`)
-                    return (
-                      <SidebarMenuItem key={item.title}>
-                        <SidebarMenuButton
-                          tooltip={item.title}
-                          isActive={active}
-                          className={cn(
-                            "relative transition-colors",
-                            active &&
-                              "bg-sidebar-accent text-sidebar-accent-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-1 before:rounded-full before:bg-[#FF7900]"
-                          )}
-                          aria-label={item.title} render={<Link href={item.url} />}
-                        >
-                          {item.icon}
-                          <span>{item.title}</span>
-                        </SidebarMenuButton>
-                      </SidebarMenuItem>
-                    )
-                  })}
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
-          ))}
-        </SidebarContent>
-        <SidebarFooter className="border-t border-sidebar-border/80">
-          <NavUser
-            user={{
-              name: user.name,
-              email: `${user.role} · ${user.email}`,
-              avatar: "",
-            }}
-            onLogout={() => {
-              logout()
-              router.replace("/login")
-            }}
-          />
-        </SidebarFooter>
-      </Sidebar>
-      <SidebarInset className="min-w-0 h-dvh overflow-hidden bg-workspace dark:bg-workspace">
-        {useOpsMobileChrome ? <MobileOpsHeader /> : null}
-        <header
-          className={cn(
-            "sticky top-0 z-20 flex h-(--header-height) shrink-0 items-center gap-2 border-b border-border/70 bg-card/90 backdrop-blur supports-backdrop-filter:bg-card/75",
-            useOpsMobileChrome && "hidden"
-          )}
+      {openMobile && (
+        <button
+          className="design-shade"
+          aria-label="Close navigation"
+          onClick={close}
+        />
+      )}
+      <aside className="design-rail" aria-label="Main navigation">
+        <Link
+          className="design-brand"
+          href={pages[0]?.url ?? "/pos"}
+          onClick={close}
         >
-          <div className="flex w-full items-center gap-2 px-3 sm:px-4 lg:px-6">
-            <SidebarTrigger className="-ml-1" />
-            <Separator
-              orientation="vertical"
-              className="mx-1 hidden h-4 data-vertical:self-auto sm:block"
-            />
-            <div className="min-w-0 flex-1">
-              <h1 className="font-heading truncate text-base font-semibold tracking-tight text-foreground">
-                {pathname.match(/^\/staff\/[^/]+\/edit$/)
-                  ? "Edit employee"
-                  : (TITLES[pathname] ?? "Qenenia RMS")}
-              </h1>
-            </div>
-            <ThemeToggle />
-            <Badge
-              variant="outline"
-              className="hidden capitalize border-border bg-muted text-foreground sm:inline-flex"
-            >
-              {user.role}
-            </Badge>
+          <span className="q-mark" />
+          <span>
+            <b>{brand}</b>
+            <small>Restaurant management</small>
+          </span>
+        </Link>
+        <nav>
+          {nav.map(({ Icon, label, items }) => {
+            const current = active?.group === label
+            const open =
+              expanded[label] ??
+              (current ||
+                label === "Overview" ||
+                label === "Restaurant operations")
+            return (
+              <section key={label}>
+                <button
+                  aria-expanded={open}
+                  className={current ? "parent-active" : ""}
+                  onClick={() => setExpanded({ ...expanded, [label]: !open })}
+                >
+                  <Icon size={19} />
+                  {label}
+                  <ChevronRight size={15} />
+                </button>
+                {open && (
+                  <div>
+                    {items.map((i) => (
+                      <Link
+                        key={i.id}
+                        href={i.url}
+                        aria-current={active?.id === i.id ? "page" : undefined}
+                        onClick={(event) => {
+                          if (
+                            i.url.startsWith(path + "#") &&
+                            !event.ctrlKey &&
+                            !event.metaKey
+                          ) {
+                            event.preventDefault()
+                            location.hash = i.url.split("#")[1]
+                          }
+                          close()
+                          setExpanded((prev) => ({ ...prev, [label]: true }))
+                        }}
+                      >
+                        {i.title}
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )
+          })}
+        </nav>
+        <button
+          className="design-exit"
+          onClick={() => {
+            logout()
+            window.location.replace("/login")
+          }}
+        >
+          <LogOut size={17} />
+          Log out
+        </button>
+      </aside>
+      <main className="design-main" data-slot="sidebar-inset">
+        <header className="design-top">
+          <button
+            aria-label="Toggle navigation"
+            onClick={() =>
+              onMobile() ? setOpenMobile(!openMobile) : setCompact(!compact)
+            }
+          >
+            <Menu size={19} />
+          </button>
+          <div className="design-crumb">
+            <span>
+              {active?.group}
+              <ChevronRight size={15} />
+            </span>
+            <b>
+              {path === "/account" ? "My account" : (active?.title ?? brand)}
+            </b>
           </div>
+          <button aria-label="Find a page" onClick={() => setSearch(true)}>
+            <Search size={18} />
+          </button>
+          <span className="branch-name">
+            {String(
+              config?.preferences?.general?.["Default branch"] ||
+                config?.restaurantName ||
+                "Main branch"
+            )}
+          </span>
+          <ThemeToggle />
+          {manager && (
+            <Link href="/workspace/notifications" aria-label="Notifications">
+              <Bell size={18} />
+            </Link>
+          )}
+          <button
+            className="design-profile"
+            aria-label="Account"
+            onClick={() => setAccount(true)}
+          >
+            <strong>
+              {user.name
+                .split(" ")
+                .slice(0, 2)
+                .map((n) => n[0])
+                .join("")}
+            </strong>
+            <span>
+              {user.name}
+              <small>{user.role}</small>
+            </span>
+          </button>
         </header>
         <div className="rms-content flex min-w-0 min-h-0 flex-1 flex-col overflow-auto">
           {children}
         </div>
         {hasRole(user, POS_ROLES) && <MobileBottomNav />}
-      </SidebarInset>
-    </SidebarProvider>
+      </main>
+      <Dialog open={account} onOpenChange={setAccount}>
+        <DialogContent>
+          <DialogTitle>{user.name}</DialogTitle>
+          <p>
+            {user.email} &middot; {user.role}
+          </p>
+          <Link href="/account" onClick={() => setAccount(false)}>
+            My account &rarr;
+          </Link>
+          <button
+            className="design-primary"
+            onClick={() => {
+              logout()
+              window.location.replace("/login")
+            }}
+          >
+            Log out
+          </button>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={search} onOpenChange={setSearch}>
+        <DialogContent>
+          <DialogTitle>Find a page</DialogTitle>
+          <Input
+            type="search"
+            autoFocus
+            placeholder="Search pages and tools"
+            value={term}
+            onChange={(e) => setTerm(e.target.value)}
+          />
+          <div className="grid max-h-[55dvh] overflow-y-auto">
+            {pages
+              .filter((p) =>
+                (p.group + " " + p.title)
+                  .toLowerCase()
+                  .includes(term.toLowerCase())
+              )
+              .map((p) => (
+                <Link
+                  className="rounded-lg p-3 hover:bg-muted"
+                  href={p.url}
+                  key={p.id}
+                  onClick={(event) => {
+                    if (
+                      p.url.startsWith(path + "#") &&
+                      !event.ctrlKey &&
+                      !event.metaKey
+                    ) {
+                      event.preventDefault()
+                      location.hash = p.url.split("#")[1]
+                    }
+                    setExpanded({ ...expanded, [p.group]: true })
+                    close()
+                  }}
+                >
+                  {p.title}{" "}
+                  <small className="text-muted-foreground">{p.group}</small>
+                </Link>
+              ))}
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
   )
 }

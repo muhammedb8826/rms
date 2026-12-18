@@ -1,7 +1,6 @@
 import { apiRequest, apiRequestWithMeta, apiUpload } from "@/lib/api/client"
 import type {
   Attendance,
-  AuthResponse,
   CashSession,
   CreateOrderPayload,
   CreateStaffPayload,
@@ -44,8 +43,6 @@ export const api = {
       "/health"
     ),
 
-  login: (body: { email: string; password: string }) =>
-    apiRequest<AuthResponse>("/auth/login", { method: "POST", body }),
 
   permissions: {
     catalog: (token: string) =>
@@ -88,7 +85,6 @@ export const api = {
         hourlyRate: number
         name: string
         email: string
-        password: string
         phone: string | null
         avatarUrl: string | null
         address: string | null

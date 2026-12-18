@@ -9,8 +9,6 @@ import {
   BriefcaseIcon,
   CalendarIcon,
   CheckIcon,
-  EyeIcon,
-  EyeOffIcon,
   LayoutGridIcon,
   PlusIcon,
   ShieldIcon,
@@ -130,7 +128,6 @@ export default function AddEmployeePage() {
   const [catalog, setCatalog] = React.useState<PermissionDefinition[]>([])
   const [tables, setTables] = React.useState<RestaurantTable[]>([])
   const [scheduleShift, setScheduleShift] = React.useState(true)
-  const [showPassword, setShowPassword] = React.useState(false)
 
   const [form, setForm] = React.useState({
     name: "",
@@ -141,7 +138,6 @@ export default function AddEmployeePage() {
     hireDate: new Date().toISOString().slice(0, 10),
     employmentType: "full_time" as EmploymentType,
     notes: "",
-    password: "",
     role: "waiter" as Role,
     permissionCodes: [] as string[],
     assignedTableIds: [] as string[],
@@ -212,7 +208,6 @@ export default function AddEmployeePage() {
       if (!form.email.trim()) return "Enter an email"
     }
     if (index === 2) {
-      if (form.password.length < 6) return "Password must be at least 6 characters"
     }
     if (index === 3 && scheduleShift) {
       if (!form.shiftStart || !form.shiftEnd) return "Set shift start and end"
@@ -251,7 +246,6 @@ export default function AddEmployeePage() {
         api.users.create(token, {
           name: form.name.trim(),
           email: form.email.trim(),
-          password: form.password,
           role: form.role,
           phone: form.phone.trim() || undefined,
           avatarUrl: form.avatarUrl.trim() || undefined,
@@ -467,33 +461,7 @@ export default function AddEmployeePage() {
                 </p>
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Password" required>
-                  <div className="relative">
-                    <Input
-                      type={showPassword ? "text" : "password"}
-                      minLength={6}
-                      value={form.password}
-                      onChange={(e) => patch("password", e.target.value)}
-                      placeholder="At least 6 characters"
-                      className="pr-10"
-                      autoComplete="new-password"
-                    />
-                    <button
-                      type="button"
-                      className="absolute top-1/2 right-2 -translate-y-1/2 rounded-md p-1.5 text-muted-foreground transition hover:bg-muted hover:text-foreground"
-                      onClick={() => setShowPassword((v) => !v)}
-                      aria-label={
-                        showPassword ? "Hide password" : "Show password"
-                      }
-                    >
-                      {showPassword ? (
-                        <EyeOffIcon className="size-4" />
-                      ) : (
-                        <EyeIcon className="size-4" />
-                      )}
-                    </button>
-                  </div>
-                </Field>
+                <p className="text-sm text-muted-foreground">Create the matching account in Keycloak with this verified email. Passwords are managed there.</p>
                 <Field label="Role" required>
                   <Select
                     value={form.role}

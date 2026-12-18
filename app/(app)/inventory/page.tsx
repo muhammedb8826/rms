@@ -287,6 +287,7 @@ export default function InventoryPage() {
         actions={<ViewModeToggle value={viewMode} onChange={setViewMode} />}
       />
 
+      <span id="ingredients" />
       <ListShell
         title="Ingredients"
         subtitle={loading ? "Loading…" : `${filtered.length} shown`}
@@ -391,6 +392,7 @@ export default function InventoryPage() {
         )}
       </ListShell>
 
+      <span id="purchases" />
       <ListShell
         title="Purchase orders"
         subtitle={`${pos.length} order${pos.length === 1 ? "" : "s"}`}

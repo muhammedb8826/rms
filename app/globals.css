@@ -3,6 +3,7 @@
 @import "shadcn/tailwind.css";
 @import "./workspace.css";
 @import "./mobile-pages.css";
+@import "./restaurant.css";
 
 @custom-variant dark (&:is(.dark *));
 

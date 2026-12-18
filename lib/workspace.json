@@ -1,0 +1,1216 @@
+{
+  "groups": [
+    {
+      "label": "Overview",
+      "items": [
+        [
+          "dashboard",
+          "Dashboard",
+          "LayoutDashboard"
+        ],
+        [
+          "live",
+          "Live operations",
+          "Activity"
+        ]
+      ]
+    },
+    {
+      "label": "Restaurant operations",
+      "items": [
+        [
+          "pos",
+          "Point of sale",
+          "Monitor"
+        ],
+        [
+          "waiters",
+          "Shared waiter terminal",
+          "Users"
+        ],
+        [
+          "tables",
+          "Tables & floors",
+          "Armchair"
+        ],
+        [
+          "orders",
+          "Orders",
+          "ReceiptText"
+        ],
+        [
+          "reservations",
+          "Reservations",
+          "CalendarDays"
+        ],
+        [
+          "kitchen",
+          "Kitchen display",
+          "ChefHat"
+        ],
+        [
+          "bar",
+          "Beverage station",
+          "Coffee"
+        ],
+        [
+          "expedite",
+          "Expeditor",
+          "Utensils"
+        ],
+        [
+          "cashier",
+          "Cashier & payments",
+          "Wallet"
+        ],
+        [
+          "receipts",
+          "Receipts",
+          "Receipt"
+        ],
+        [
+          "advances",
+          "Waiter advances",
+          "Banknote"
+        ],
+        [
+          "cash-sessions",
+          "Cash sessions",
+          "Coins"
+        ]
+      ]
+    },
+    {
+      "label": "Menu management",
+      "items": [
+        [
+          "menu-items",
+          "Menu items",
+          "BookOpen"
+        ],
+        [
+          "categories",
+          "Categories",
+          "LayoutGrid"
+        ],
+        [
+          "modifiers",
+          "Modifier groups",
+          "ListPlus"
+        ],
+        [
+          "price-lists",
+          "Price lists",
+          "Tags"
+        ],
+        [
+          "recipes",
+          "Recipes",
+          "CookingPot"
+        ],
+        [
+          "stations",
+          "Kitchen stations",
+          "ChefHat"
+        ],
+        [
+          "availability",
+          "Availability",
+          "Clock"
+        ],
+        [
+          "publishing",
+          "Menu publishing",
+          "UploadCloud"
+        ],
+        [
+          "publication-history",
+          "Publication history",
+          "History"
+        ]
+      ]
+    },
+    {
+      "label": "Inventory & procurement",
+      "items": [
+        [
+          "stock",
+          "Stock levels",
+          "Package"
+        ],
+        [
+          "ingredients",
+          "Ingredients & units",
+          "Boxes"
+        ],
+        [
+          "warehouses",
+          "Warehouses",
+          "Warehouse"
+        ],
+        [
+          "movements",
+          "Stock movements",
+          "ArrowLeftRight"
+        ],
+        [
+          "batches",
+          "Batches & expiry",
+          "CalendarClock"
+        ],
+        [
+          "counts",
+          "Stock counts",
+          "ClipboardCheck"
+        ],
+        [
+          "waste",
+          "Waste management",
+          "Trash2"
+        ],
+        [
+          "transfers",
+          "Stock transfers",
+          "Truck"
+        ],
+        [
+          "production",
+          "Production runs",
+          "CookingPot"
+        ],
+        [
+          "suppliers",
+          "Suppliers",
+          "Contact"
+        ],
+        [
+          "requisitions",
+          "Purchase requests",
+          "ClipboardList"
+        ],
+        [
+          "purchase-orders",
+          "Purchase orders",
+          "ShoppingCart"
+        ],
+        [
+          "goods-receipts",
+          "Goods receiving",
+          "PackageCheck"
+        ],
+        [
+          "supplier-invoices",
+          "Supplier invoices",
+          "FileText"
+        ],
+        [
+          "purchase-returns",
+          "Purchase returns",
+          "RotateCcw"
+        ]
+      ]
+    },
+    {
+      "label": "Finance",
+      "items": [
+        [
+          "finance",
+          "Finance overview",
+          "Wallet"
+        ],
+        [
+          "expenses",
+          "Expenses",
+          "Receipt"
+        ],
+        [
+          "settlements",
+          "Payment reconciliation",
+          "CircleDollarSign"
+        ],
+        [
+          "refunds",
+          "Refunds & credits",
+          "RotateCcw"
+        ],
+        [
+          "accounts",
+          "Chart of accounts",
+          "BookOpen"
+        ],
+        [
+          "journals",
+          "Journal entries",
+          "NotebookPen"
+        ],
+        [
+          "payables",
+          "Payables & receivables",
+          "Coins"
+        ],
+        [
+          "periods",
+          "Financial periods",
+          "CalendarDays"
+        ]
+      ]
+    },
+    {
+      "label": "Staff management",
+      "items": [
+        [
+          "staff",
+          "Employees",
+          "Users"
+        ],
+        [
+          "departments",
+          "Departments",
+          "Building2"
+        ],
+        [
+          "positions",
+          "Job positions",
+          "BriefcaseBusiness"
+        ],
+        [
+          "shifts",
+          "Shift scheduling",
+          "CalendarDays"
+        ],
+        [
+          "attendance",
+          "Attendance",
+          "Clock"
+        ],
+        [
+          "leave",
+          "Leave management",
+          "CalendarOff"
+        ],
+        [
+          "assignments",
+          "Work area assignments",
+          "MapPin"
+        ],
+        [
+          "compensation",
+          "Compensation",
+          "Banknote"
+        ],
+        [
+          "performance",
+          "Staff performance",
+          "ChartNoAxesCombined"
+        ]
+      ]
+    },
+    {
+      "label": "Customers & reports",
+      "items": [
+        [
+          "customers",
+          "Customers",
+          "Contact"
+        ],
+        [
+          "loyalty",
+          "Loyalty",
+          "Gift"
+        ],
+        [
+          "promotions",
+          "Promotions",
+          "Percent"
+        ],
+        [
+          "feedback",
+          "Customer feedback",
+          "MessageSquare"
+        ],
+        [
+          "digital-menu",
+          "Digital menu",
+          "QrCode"
+        ],
+        [
+          "reports",
+          "Reports & analytics",
+          "ChartNoAxesCombined"
+        ],
+        [
+          "exports",
+          "Export history",
+          "Download"
+        ]
+      ]
+    },
+    {
+      "label": "Administration",
+      "items": [
+        [
+          "settings",
+          "Settings",
+          "Settings"
+        ],
+        [
+          "branches",
+          "Branches",
+          "Building2"
+        ],
+        [
+          "roles",
+          "Roles & permissions",
+          "ShieldCheck"
+        ],
+        [
+          "devices",
+          "Terminals & devices",
+          "MonitorSmartphone"
+        ],
+        [
+          "audit",
+          "Audit logs",
+          "History"
+        ],
+        [
+          "sync",
+          "Offline synchronization",
+          "RefreshCw"
+        ],
+        [
+          "notifications",
+          "Notifications",
+          "Bell"
+        ],
+        [
+          "support",
+          "Support & diagnostics",
+          "LifeBuoy"
+        ]
+      ]
+    }
+  ],
+  "records": {
+    "categories": {
+      "desc": "Organize menu items and POS categories.",
+      "singular": "category",
+      "cols": [
+        "Name",
+        "Code",
+        "Parent",
+        "Items",
+        "Sort order",
+        "Status"
+      ],
+      "fields": [
+        "Name",
+        "Code",
+        "Parent",
+        "Sort order",
+        "Status|Active,Inactive"
+      ]
+    },
+    "modifiers": {
+      "desc": "Reusable options, extras and customization rules.",
+      "singular": "modifier group",
+      "cols": [
+        "Group",
+        "Selection",
+        "Options",
+        "Price changes",
+        "Status"
+      ],
+      "fields": [
+        "Group",
+        "Selection",
+        "Options",
+        "Price changes",
+        "Status|Active,Inactive"
+      ]
+    },
+    "price-lists": {
+      "desc": "Set branch and channel pricing overrides.",
+      "singular": "price list",
+      "cols": [
+        "Name",
+        "Branch",
+        "Channel",
+        "Effective date",
+        "Priority",
+        "Status"
+      ],
+      "fields": [
+        "Name",
+        "Branch",
+        "Channel|All,Dine-in,Takeaway,Delivery",
+        "Effective date",
+        "Priority",
+        "Status|Draft,Active,Scheduled"
+      ]
+    },
+    "stations": {
+      "desc": "Route tickets to the correct preparation station.",
+      "singular": "station",
+      "cols": [
+        "Station",
+        "Code",
+        "Branch",
+        "Target time",
+        "Printer",
+        "Status"
+      ],
+      "fields": [
+        "Station",
+        "Code",
+        "Branch",
+        "Target time",
+        "Printer",
+        "Status|Active,Inactive"
+      ]
+    },
+    "warehouses": {
+      "desc": "Manage storage locations and operational warehouses.",
+      "singular": "warehouse",
+      "cols": [
+        "Warehouse",
+        "Code",
+        "Branch",
+        "Type",
+        "Items",
+        "Status"
+      ],
+      "fields": [
+        "Warehouse",
+        "Code",
+        "Branch",
+        "Type|Storage,Kitchen,Bar",
+        "Status|Active,Inactive"
+      ]
+    },
+    "ingredients": {
+      "desc": "Raw materials, packaged goods and units of measure.",
+      "singular": "ingredient",
+      "cols": [
+        "Item",
+        "SKU",
+        "Type",
+        "Base unit",
+        "Reorder point",
+        "Status"
+      ],
+      "fields": [
+        "Item",
+        "SKU",
+        "Type|Raw material,Prepared,Packaged",
+        "Base unit|kg,g,L,ml,pcs",
+        "Reorder point",
+        "Status|Active,Inactive"
+      ]
+    },
+    "movements": {
+      "desc": "End-to-end inventory transaction ledger.",
+      "singular": "movement",
+      "readonly": true,
+      "cols": [
+        "Reference",
+        "Item",
+        "Warehouse",
+        "Type",
+        "Quantity",
+        "Source",
+        "Date"
+      ],
+      "fields": [
+        "Reference",
+        "Item",
+        "Warehouse",
+        "Type",
+        "Quantity",
+        "Source",
+        "Date"
+      ]
+    },
+    "batches": {
+      "desc": "Trace incoming stock and expiry dates.",
+      "singular": "batch",
+      "cols": [
+        "Batch",
+        "Item",
+        "Supplier",
+        "Quantity",
+        "Expiry",
+        "Status"
+      ],
+      "fields": [
+        "Batch",
+        "Item",
+        "Supplier",
+        "Quantity",
+        "Expiry",
+        "Status|Active,Expiring,Expired"
+      ]
+    },
+    "counts": {
+      "desc": "Record physical counts and approve differences.",
+      "singular": "stock count",
+      "cols": [
+        "Count",
+        "Warehouse",
+        "Counted by",
+        "Items",
+        "Variance",
+        "Status"
+      ],
+      "fields": [
+        "Count",
+        "Warehouse",
+        "Counted by",
+        "Items",
+        "Variance",
+        "Status|Draft,Pending,Approved"
+      ]
+    },
+    "waste": {
+      "desc": "Track damaged, expired or spoiled food and preparation waste.",
+      "singular": "waste record",
+      "cols": [
+        "Reference",
+        "Item",
+        "Quantity",
+        "Reason",
+        "Estimated cost",
+        "Status"
+      ],
+      "fields": [
+        "Reference",
+        "Item",
+        "Quantity",
+        "Reason|Spoiled,Expired,Trim,Rejected meal,Damage",
+        "Estimated cost",
+        "Status|Pending,Approved"
+      ]
+    },
+    "transfers": {
+      "desc": "Track dispatch and receiving across stock locations.",
+      "singular": "transfer",
+      "cols": [
+        "Transfer",
+        "From",
+        "To",
+        "Items",
+        "Date",
+        "Status"
+      ],
+      "fields": [
+        "Transfer",
+        "From",
+        "To",
+        "Items",
+        "Date",
+        "Status|Draft,Approved,In transit,Received"
+      ]
+    },
+    "production": {
+      "desc": "Prepare semi-finished ingredients with yield tracking.",
+      "singular": "production run",
+      "cols": [
+        "Run",
+        "Recipe",
+        "Planned yield",
+        "Actual yield",
+        "Warehouse",
+        "Status"
+      ],
+      "fields": [
+        "Run",
+        "Recipe",
+        "Planned yield",
+        "Actual yield",
+        "Warehouse",
+        "Status|Draft,Posted"
+      ]
+    },
+    "suppliers": {
+      "desc": "Supplier directory and purchasing terms.",
+      "singular": "supplier",
+      "cols": [
+        "Supplier",
+        "Code",
+        "Category",
+        "Contact",
+        "Terms",
+        "Status"
+      ],
+      "fields": [
+        "Supplier",
+        "Code",
+        "Category",
+        "Contact",
+        "Terms",
+        "Status|Active,Inactive"
+      ]
+    },
+    "requisitions": {
+      "desc": "Approve requests for replenishment and purchasing.",
+      "singular": "purchase request",
+      "cols": [
+        "Request",
+        "Requested by",
+        "Warehouse",
+        "Items",
+        "Estimated total",
+        "Status"
+      ],
+      "fields": [
+        "Request",
+        "Requested by",
+        "Warehouse",
+        "Items",
+        "Estimated total",
+        "Status|Draft,Pending,Approved,Rejected"
+      ]
+    },
+    "purchase-orders": {
+      "desc": "Create, approve and track supplier purchase orders.",
+      "singular": "purchase order",
+      "cols": [
+        "PO number",
+        "Supplier",
+        "Delivery due",
+        "Items",
+        "Total",
+        "Status"
+      ],
+      "fields": [
+        "PO number",
+        "Supplier",
+        "Delivery due",
+        "Items",
+        "Total",
+        "Status|Draft,Approved,Issued,Partially received,Received,Closed"
+      ]
+    },
+    "goods-receipts": {
+      "desc": "Accept delivered goods and record shortages or rejection.",
+      "singular": "goods receipt",
+      "cols": [
+        "Receipt",
+        "PO number",
+        "Supplier",
+        "Accepted items",
+        "Date",
+        "Status"
+      ],
+      "fields": [
+        "Receipt",
+        "PO number",
+        "Supplier",
+        "Accepted items",
+        "Date",
+        "Status|Draft,Posted"
+      ]
+    },
+    "supplier-invoices": {
+      "desc": "Match invoices with purchase orders and receipts.",
+      "singular": "supplier invoice",
+      "cols": [
+        "Invoice",
+        "Supplier",
+        "PO",
+        "Amount",
+        "Due date",
+        "Status"
+      ],
+      "fields": [
+        "Invoice",
+        "Supplier",
+        "PO",
+        "Amount",
+        "Due date",
+        "Status|Pending,Matched,Approved,Paid"
+      ]
+    },
+    "purchase-returns": {
+      "desc": "Return accepted stock to suppliers with credit references.",
+      "singular": "purchase return",
+      "cols": [
+        "Return",
+        "Supplier",
+        "Receipt",
+        "Reason",
+        "Value",
+        "Status"
+      ],
+      "fields": [
+        "Return",
+        "Supplier",
+        "Receipt",
+        "Reason",
+        "Value",
+        "Status|Pending,Approved,Posted"
+      ]
+    },
+    "expenses": {
+      "desc": "Track operating expenses and cashier payouts.",
+      "singular": "expense",
+      "cols": [
+        "Reference",
+        "Category",
+        "Description",
+        "Amount",
+        "Method",
+        "Status"
+      ],
+      "fields": [
+        "Reference",
+        "Category|Utilities,Transport,Maintenance,Rent,Other",
+        "Description",
+        "Amount",
+        "Method|Cash,Bank,Mobile",
+        "Status|Pending,Approved"
+      ]
+    },
+    "settlements": {
+      "desc": "Compare provider receipts, fees and net settlements.",
+      "singular": "reconciliation",
+      "cols": [
+        "Reference",
+        "Provider",
+        "Gross",
+        "Fees",
+        "Net",
+        "Status"
+      ],
+      "fields": [
+        "Reference",
+        "Provider|Chapa,Telebirr,M-PESA,Card,Bank",
+        "Gross",
+        "Fees",
+        "Net",
+        "Status|Pending,Matched,Exception"
+      ]
+    },
+    "refunds": {
+      "desc": "Manage approved reversals and customer credit notes.",
+      "singular": "refund",
+      "cols": [
+        "Refund",
+        "Order",
+        "Amount",
+        "Reason",
+        "Requested by",
+        "Status"
+      ],
+      "fields": [
+        "Refund",
+        "Order",
+        "Amount",
+        "Reason",
+        "Requested by",
+        "Status|Requested,Pending,Approved,Processing,Refunded,Rejected"
+      ]
+    },
+    "accounts": {
+      "desc": "Manage financial account structure and classifications.",
+      "singular": "account",
+      "cols": [
+        "Code",
+        "Account",
+        "Type",
+        "Parent",
+        "Status"
+      ],
+      "fields": [
+        "Code",
+        "Account",
+        "Type|Asset,Liability,Equity,Revenue,Expense",
+        "Parent",
+        "Status|Active,Inactive"
+      ]
+    },
+    "journals": {
+      "desc": "Review immutable posted journals and draft entries.",
+      "singular": "journal",
+      "cols": [
+        "Entry",
+        "Source",
+        "Date",
+        "Debit",
+        "Credit",
+        "Status"
+      ],
+      "fields": [
+        "Entry",
+        "Source",
+        "Date",
+        "Debit",
+        "Credit",
+        "Status|Draft,Posted,Reversed"
+      ]
+    },
+    "payables": {
+      "desc": "Track supplier balances and approved customer credit.",
+      "singular": "open item",
+      "cols": [
+        "Reference",
+        "Party",
+        "Type",
+        "Amount due",
+        "Due date",
+        "Status"
+      ],
+      "fields": [
+        "Reference",
+        "Party",
+        "Type|Payable,Receivable",
+        "Amount due",
+        "Due date",
+        "Status|Open,Partial,Paid"
+      ]
+    },
+    "periods": {
+      "desc": "Control posting periods and approval for financial closure.",
+      "singular": "financial period",
+      "cols": [
+        "Period",
+        "Start",
+        "End",
+        "Closed by",
+        "Status"
+      ],
+      "fields": [
+        "Period",
+        "Start",
+        "End",
+        "Closed by",
+        "Status|Open,Closed"
+      ]
+    },
+    "departments": {
+      "desc": "Configure restaurant departments.",
+      "singular": "department",
+      "cols": [
+        "Department",
+        "Code",
+        "Manager",
+        "Staff",
+        "Status"
+      ],
+      "fields": [
+        "Department",
+        "Code",
+        "Manager",
+        "Status|Active,Inactive"
+      ]
+    },
+    "positions": {
+      "desc": "Define business job titles independently from access roles.",
+      "singular": "position",
+      "cols": [
+        "Position",
+        "Department",
+        "Staff",
+        "Status"
+      ],
+      "fields": [
+        "Position",
+        "Department",
+        "Status|Active,Inactive"
+      ]
+    },
+    "attendance": {
+      "desc": "Review actual clock-in and clock-out records.",
+      "singular": "attendance record",
+      "cols": [
+        "Employee",
+        "Date",
+        "Shift",
+        "Clock in",
+        "Clock out",
+        "Status"
+      ],
+      "fields": [
+        "Employee",
+        "Date",
+        "Shift|Morning,Evening",
+        "Clock in",
+        "Clock out",
+        "Status|Scheduled,On duty,Complete,Absent"
+      ]
+    },
+    "leave": {
+      "desc": "Review leave requests and staff availability.",
+      "singular": "leave request",
+      "cols": [
+        "Employee",
+        "Leave type",
+        "Start",
+        "End",
+        "Days",
+        "Status"
+      ],
+      "fields": [
+        "Employee",
+        "Leave type|Annual,Sick,Personal,Other",
+        "Start",
+        "End",
+        "Days",
+        "Status|Pending,Approved,Rejected"
+      ]
+    },
+    "assignments": {
+      "desc": "Manage shift-specific tables, work areas and registers.",
+      "singular": "assignment",
+      "cols": [
+        "Employee",
+        "Role",
+        "Work area",
+        "Shift",
+        "Status"
+      ],
+      "fields": [
+        "Employee",
+        "Role|Waiter,Cashier,Chef,Barista,Storekeeper,Manager",
+        "Work area",
+        "Shift|Morning,Evening",
+        "Status|Active,Inactive"
+      ]
+    },
+    "compensation": {
+      "desc": "Restricted compensation history (sample data only).",
+      "singular": "compensation record",
+      "cols": [
+        "Employee",
+        "Salary type",
+        "Base salary",
+        "Currency",
+        "Effective date",
+        "Status"
+      ],
+      "fields": [
+        "Employee",
+        "Salary type|Monthly,Daily,Hourly",
+        "Base salary",
+        "Currency|ETB",
+        "Effective date",
+        "Status|Active,Archived"
+      ]
+    },
+    "customers": {
+      "desc": "Guest profiles, purchase history and consent preferences.",
+      "singular": "customer",
+      "cols": [
+        "Customer",
+        "Code",
+        "Contact",
+        "Orders",
+        "Total spend",
+        "Status"
+      ],
+      "fields": [
+        "Customer",
+        "Code",
+        "Contact",
+        "Status|Active,Inactive"
+      ]
+    },
+    "loyalty": {
+      "desc": "Track points balances, member tiers and redemptions.",
+      "singular": "loyalty account",
+      "cols": [
+        "Customer",
+        "Tier",
+        "Points",
+        "Earned",
+        "Redeemed",
+        "Status"
+      ],
+      "fields": [
+        "Customer",
+        "Tier|Bronze,Silver,Gold",
+        "Points",
+        "Earned",
+        "Redeemed",
+        "Status|Active,Inactive"
+      ]
+    },
+    "promotions": {
+      "desc": "Configure eligible offers and coupon rules.",
+      "singular": "promotion",
+      "cols": [
+        "Promotion",
+        "Code",
+        "Discount",
+        "Channel",
+        "Expires",
+        "Status"
+      ],
+      "fields": [
+        "Promotion",
+        "Code",
+        "Discount",
+        "Channel|All,Dine-in,Takeaway,Delivery",
+        "Expires",
+        "Status|Draft,Active,Scheduled,Expired"
+      ]
+    },
+    "feedback": {
+      "desc": "Review guest feedback and resolve service issues.",
+      "singular": "feedback",
+      "cols": [
+        "Customer",
+        "Order",
+        "Rating",
+        "Comment",
+        "Date",
+        "Status"
+      ],
+      "fields": [
+        "Customer",
+        "Order",
+        "Rating|1 / 5,2 / 5,3 / 5,4 / 5,5 / 5",
+        "Comment",
+        "Date",
+        "Status|Open,Resolved"
+      ]
+    },
+    "branches": {
+      "desc": "Manage restaurant locations and branch scope.",
+      "singular": "branch",
+      "cols": [
+        "Branch",
+        "Code",
+        "Location",
+        "Currency",
+        "Timezone",
+        "Status"
+      ],
+      "fields": [
+        "Branch",
+        "Code",
+        "Location",
+        "Currency|ETB",
+        "Timezone|Africa/Addis_Ababa",
+        "Status|Active,Inactive"
+      ]
+    },
+    "roles": {
+      "desc": "Define roles and branch-scoped permission sets.",
+      "singular": "role",
+      "cols": [
+        "Role",
+        "Scope",
+        "Users",
+        "Permissions",
+        "Status"
+      ],
+      "fields": [
+        "Role",
+        "Scope|Tenant,Branch,Station,Warehouse",
+        "Permissions",
+        "Status|Active,Inactive"
+      ]
+    },
+    "devices": {
+      "desc": "Registered POS stations, KDS screens and printers.",
+      "singular": "device",
+      "cols": [
+        "Device",
+        "Code",
+        "Type",
+        "Branch",
+        "Last seen",
+        "Status"
+      ],
+      "fields": [
+        "Device",
+        "Code",
+        "Type|POS,KDS,Printer,Edge server",
+        "Branch",
+        "Status|Online,Offline,Revoked"
+      ]
+    },
+    "audit": {
+      "desc": "Review operational and security activity.",
+      "singular": "event",
+      "readonly": true,
+      "cols": [
+        "Time",
+        "Actor",
+        "Action",
+        "Resource",
+        "Branch",
+        "Result"
+      ],
+      "fields": [
+        "Time",
+        "Actor",
+        "Action",
+        "Resource",
+        "Branch",
+        "Result"
+      ]
+    },
+    "exports": {
+      "desc": "Review report export history.",
+      "singular": "export",
+      "readonly": true,
+      "cols": [
+        "Report",
+        "Requested by",
+        "Format",
+        "Date",
+        "Status"
+      ],
+      "fields": [
+        "Report",
+        "Requested by",
+        "Format",
+        "Date",
+        "Status"
+      ]
+    },
+    "support": {
+      "desc": "Record product support and branch incidents.",
+      "singular": "support ticket",
+      "cols": [
+        "Ticket",
+        "Subject",
+        "Category",
+        "Reported by",
+        "Priority",
+        "Status"
+      ],
+      "fields": [
+        "Ticket",
+        "Subject",
+        "Category|Hardware,Sync,Software,Access",
+        "Reported by",
+        "Priority|Low,Medium,High",
+        "Status|Open,In progress,Resolved"
+      ]
+    },
+    "publication-history": {
+      "desc": "Review immutable menu revisions and publication scope.",
+      "singular": "publication",
+      "readonly": true,
+      "cols": [
+        "Revision",
+        "Branch",
+        "Changes",
+        "Published by",
+        "Effective date",
+        "Status"
+      ],
+      "fields": [
+        "Revision",
+        "Branch",
+        "Changes",
+        "Published by",
+        "Effective date",
+        "Status"
+      ]
+    }
+  }
+}

@@ -4,15 +4,14 @@ import * as React from "react"
 import { resolveMediaUrl } from "@/lib/api/client"
 import { cn } from "@/lib/utils"
 
-// Image positions in the supplied 1672 x 941 desktop design.
-const referencePhotos = new Map<string, [number, number]>([
-  ["special tibs", [18.9, 47.4]],
-  ["beef burger", [39.5, 47.4]],
-  ["chicken pizza", [60.1, 47.4]],
-  ["firfir", [18.9, 84.6]],
-  ["macchiato", [39.5, 84.6]],
-  ["fresh juice", [60.1, 84.6]],
-])
+const referencePhotos: Record<string, string> = {
+  "special tibs": "tibs",
+  "beef burger": "burger",
+  "chicken pizza": "pizza",
+  firfir: "firfir",
+  macchiato: "coffee",
+  "fresh juice": "juice",
+}
 
 type MenuItemImageProps = {
   src?: string | null
@@ -36,37 +35,15 @@ export function MenuItemImage({
     setFailed(false)
   }, [resolved])
 
-  const showImage = Boolean(resolved) && !failed
-
-  const position = referencePhotos.get(alt.trim().toLowerCase())
-  if (!showImage && position) {
-    const [x, y] = position
-    const lowerRow = y > 50
-    return (
-      <div role="img" aria-label={alt} className={cn("menu-reference relative overflow-hidden", className)}>
-        <span style={{
-          backgroundPosition: `${x}% ${y}%`,
-          ...(lowerRow && {
-            width: "max(100cqw, 165cqh)",
-            aspectRatio: "266 / 162",
-            backgroundSize: "628.57% auto",
-          }),
-        }} />
-      </div>
-    )
-  }
-
+  const photo = referencePhotos[alt.trim().toLowerCase()]
+  const source =
+    resolved && !failed ? resolved : photo ? "/dishes/" + photo + ".jpg" : null
   return (
-    <div
-      className={cn(
-        "relative overflow-hidden bg-[#EFF5FC]",
-        className
-      )}
-    >
-      {showImage ? (
+    <div className={cn("relative overflow-hidden bg-[#EFF5FC]", className)}>
+      {source ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={resolved!}
+          src={source}
           alt={alt}
           loading="lazy"
           decoding="async"

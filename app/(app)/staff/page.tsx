@@ -109,6 +109,12 @@ export default function StaffPage() {
   const [notes, setNotes] = React.useState("")
   const [busy, setBusy] = React.useState(false)
   const [tab, setTab] = React.useState("team")
+ React.useEffect(()=>{
+ const sync=()=>setTab(["schedule","payroll"].includes(location.hash.slice(1))?location.hash.slice(1):"team")
+ sync()
+ window.addEventListener("hashchange",sync)
+ return ()=>window.removeEventListener("hashchange",sync)
+ },[])
 
   const [query, setQuery] = React.useState("")
   const [roleFilter, setRoleFilter] = React.useState("all")

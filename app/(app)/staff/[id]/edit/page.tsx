@@ -8,8 +8,6 @@ import {
   ArrowRightIcon,
   BriefcaseIcon,
   CheckIcon,
-  EyeIcon,
-  EyeOffIcon,
   LayoutGridIcon,
   ShieldIcon,
   UserIcon,
@@ -110,7 +108,6 @@ type FormState = {
   hireDate: string
   employmentType: EmploymentType | string
   notes: string
-  password: string
   role: Role
   isActive: boolean
   permissionCodes: string[]
@@ -127,7 +124,6 @@ function userToForm(user: User): FormState {
     hireDate: hireDateInput(user.hireDate),
     employmentType: user.employmentType ?? "full_time",
     notes: user.notes ?? "",
-    password: "",
     role: user.role,
     isActive: user.isActive,
     permissionCodes: user.permissions ?? [],
@@ -148,7 +144,6 @@ export default function EditEmployeePage() {
   const [tables, setTables] = React.useState<RestaurantTable[]>([])
   const [original, setOriginal] = React.useState<User | null>(null)
   const [form, setForm] = React.useState<FormState | null>(null)
-  const [showPassword, setShowPassword] = React.useState(false)
   const skipRoleDefaults = React.useRef(true)
 
   React.useEffect(() => {
@@ -231,9 +226,7 @@ export default function EditEmployeePage() {
       if (!form.name.trim()) return "Enter a full name"
       if (!form.email.trim()) return "Enter an email"
     }
-    if (index === 2 && form.password && form.password.length < 6) {
-      return "Password must be at least 6 characters"
-    }
+
     return null
   }
 
@@ -280,7 +273,6 @@ export default function EditEmployeePage() {
           ...(form.role !== "owner"
             ? { permissionCodes: form.permissionCodes }
             : {}),
-          ...(form.password ? { password: form.password } : {}),
         })
       )
       toast.success(`Updated ${form.name.trim()}`)
@@ -480,36 +472,11 @@ export default function EditEmployeePage() {
                   System access
                 </h2>
                 <p className="text-sm text-muted-foreground">
-                  Role, optional password reset, and permissions.
+                  Role and permissions.
                 </p>
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="New password">
-                  <div className="relative">
-                    <Input
-                      type={showPassword ? "text" : "password"}
-                      value={form.password}
-                      onChange={(e) => patch("password", e.target.value)}
-                      placeholder="Leave blank to keep current"
-                      autoComplete="new-password"
-                      className="pr-10"
-                    />
-                    <button
-                      type="button"
-                      className="absolute top-1/2 right-2 -translate-y-1/2 rounded-md p-1.5 text-muted-foreground transition hover:bg-muted hover:text-foreground"
-                      onClick={() => setShowPassword((v) => !v)}
-                      aria-label={
-                        showPassword ? "Hide password" : "Show password"
-                      }
-                    >
-                      {showPassword ? (
-                        <EyeOffIcon className="size-4" />
-                      ) : (
-                        <EyeIcon className="size-4" />
-                      )}
-                    </button>
-                  </div>
-                </Field>
+                <p className="text-sm text-muted-foreground">Create the matching account in Keycloak with this verified email. Passwords are managed there.</p>
                 <Field label="Role" required>
                   <Select
                     value={form.role}
@@ -703,10 +670,7 @@ export default function EditEmployeePage() {
                     label="Status"
                     value={form.isActive ? "Active" : "Inactive"}
                   />
-                  <Row
-                    label="Password"
-                    value={form.password ? "Will be updated" : "Unchanged"}
-                  />
+                  
                   <Row
                     label="Permissions"
                     value={
